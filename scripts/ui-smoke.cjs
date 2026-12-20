@@ -29,6 +29,13 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
   await p.goto(URL);
   await p.waitForSelector('h1');
   check(await p.isVisible('text=Pick a person to act as'), 'start page renders');
+  check((await p.$$('.flow-step')).length === 6 && (await p.$$('.feature')).length === 12, 'it shows the path of an item and what is in the product');
+  check(/^\d+$/.test((await p.textContent('.stats .stat .figure')).trim()), 'with live numbers from the demo data');
+  await p.click('.feature:has-text("Past decisions")');
+  await p.waitForSelector('h1:text-is("Past decisions")');
+  check((await p.textContent('.picker-name')).trim() === 'Priya Shah', 'a feature card opens its screen as the person who uses it');
+  await p.evaluate(() => { location.hash = '#/start'; });
+  await p.waitForSelector('.start-hero');
 
   console.log('Requester submits with problems, fixes them from the pre-check');
   await as('u-jortiz', '#/new');

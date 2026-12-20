@@ -73,7 +73,8 @@ export function App() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  useEffect(() => { if (!page && me) window.location.replace(href(home(me))); }, [page, me]);
+  // The bare address goes to the person's start page, unless a page was just chosen (the start page's buttons set the hash and the person together).
+  useEffect(() => { if (!page && me && !window.location.hash.replace(/^#\/?/, '')) window.location.replace(href(home(me))); }, [page, me]);
   useEffect(() => { setMenu(false); }, [page, route[1]]);
   useEffect(() => {
     if (!menu) return;
