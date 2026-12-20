@@ -83,7 +83,9 @@ The dashboard measures each lever:
 are run through the real workflow. They show what is measured, not results. The "Excel era"
 figures are computed from the audit's synthetic historical tracker and come out about the same
 as the simulated in-tool figures. That is a property of the two synthetic datasets, not a
-finding. The dashboard says so on screen.
+finding. The dashboard says so on screen. [docs/PILOT.md](docs/PILOT.md) describes how to get
+real numbers: an 8-week pilot on one product line, with targets, quality guardrails and a
+go / no-go decision set in advance.
 
 ---
 
