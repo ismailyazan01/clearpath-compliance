@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import type { Finding, Submission, Version } from '../../../src/review/model.js';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Comment, CommentAnchor, Finding, Submission, Version } from '../../../src/review/model.js';
 import { DISMISS_REASONS, type DismissReason } from '../../../src/review/model.js';
 import { advisory, blocking, humanChecks, needsHuman } from '../../../src/review/precheck.js';
 import { LANE_HELP, LANE_LABEL, laneOf } from '../../../src/review/routing.js';
@@ -32,6 +32,18 @@ export function ItemPage({ id }: { id: string }) {
   const [vn, setVn] = useState<number>();
   const [diff, setDiff] = useState(false);
   const [focus, setFocus] = useState<string>();
+  // Commenting on selected text: the selection under the floating button, the anchor waiting in
+  // the comment box, and the comment whose text is highlighted (hovered, or picked with "Show in ad").
+  const [sel, setSel] = useState<CommentAnchor>();
+  const [pending, setPending] = useState<CommentAnchor>();
+  const [hoverC, setHoverC] = useState<string>();
+  const [pinC, setPinC] = useState<string>();
+  const copyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onChange = () => { const x = window.getSelection(); if (!x || x.isCollapsed) setSel(undefined); };
+    document.addEventListener('selectionchange', onChange);
+    return () => document.removeEventListener('selectionchange', onChange);
+  }, []);
   if (!me) return null;
   if (!it || !wf.canSee(s, me, it)) return <p className="empty">This item doesn't exist, or {me.name} can't see it.</p>;
   const compliance = wf.isCompliance(me);
@@ -44,6 +56,33 @@ export function ItemPage({ id }: { id: string }) {
 
   const back: [string, string] = compliance ? (lane ? ['Queue', href('/queue')] : ['All items', href('/items')]) : ['My items', href('/mine')];
   const person = (uid?: string) => (uid ? <Person user={wf.userById(s, uid)} /> : <Person />);
+  const staff = compliance || me.role === 'legal';
+  const anchored = v ? it.comments.filter((c) => c.anchor?.version === v.n && (staff || !c.internal)).map((c) => ({ id: c.id, ...c.anchor! })) : [];
+  const canComment = it.status !== 'draft';
+
+  /** Turns the browser selection inside the ad text into offsets in this version's copy. */
+  const captureSelection = () => {
+    const box = copyRef.current?.querySelector('.copy');
+    if (document.activeElement && copyRef.current?.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON') return;
+    const x = window.getSelection();
+    if (!v || !box || !x || x.rangeCount === 0 || x.isCollapsed) { setSel(undefined); return; }
+    const r = x.getRangeAt(0);
+    if (!box.contains(r.startContainer) || !box.contains(r.endContainer)) { setSel(undefined); return; }
+    const offset = (node: Node, o: number) => { const pre = document.createRange(); pre.setStart(box, 0); pre.setEnd(node, o); return pre.toString().length; };
+    let start = offset(r.startContainer, r.startOffset);
+    let end = offset(r.endContainer, r.endOffset);
+    while (start < end && /\s/.test(v.copy[start])) start++;
+    while (end > start && /\s/.test(v.copy[end - 1])) end--;
+    if (start >= end || end - start > wf.MAX_ANCHOR_CHARS) { setSel(undefined); return; }
+    setSel({ version: v.n, start, end, quote: v.copy.slice(start, end) });
+  };
+  const showComment = (c: Comment) => {
+    if (!c.anchor) return;
+    setVn(c.anchor.version);
+    setDiff(false);
+    setPinC(c.id);
+    requestAnimationFrame(() => document.querySelector(`.copy mark[data-comments~="${c.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  };
 
   return (
     <div className="stack loose">
@@ -89,7 +128,21 @@ export function ItemPage({ id }: { id: string }) {
               {v.changeNote && <div className="reply"><b>Requester's note:</b> {v.changeNote}</div>}
               {diff && prev
                 ? <div className="copy">{diffWords(prev.copy, v.copy).map((x, i) => x.t === 'same' ? x.s : x.t === 'add' ? <ins key={i}>{x.s}</ins> : <del key={i}>{x.s}</del>)}</div>
-                : <MarkedCopy copy={v.copy} findings={v.precheck.findings} focusKey={focus} dismissed={new Set(Object.entries(v.review.dispositions).filter(([, d]) => d.status === 'dismissed').map(([k]) => k))} />}
+                : (
+                  <div className="copy-wrap" ref={copyRef} onMouseUp={canComment ? captureSelection : undefined} onKeyUp={canComment ? captureSelection : undefined}>
+                    <MarkedCopy copy={v.copy} findings={v.precheck.findings} focusKey={focus} dismissed={new Set(Object.entries(v.review.dispositions).filter(([, d]) => d.status === 'dismissed').map(([k]) => k))}
+                      comments={anchored} commentFocus={hoverC ?? pinC} />
+                    {sel ? (
+                      <div className="selection-bar" role="status">
+                        <button className="primary comment-on-selection" onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => { setPending(sel); setSel(undefined); window.getSelection()?.removeAllRanges(); }}>
+                          <Icon.Comment />Comment
+                        </button>
+                        <span className="grow">on “{sel.quote.length > 120 ? `${sel.quote.slice(0, 119)}…` : sel.quote}”</span>
+                      </div>
+                    ) : canComment && <p className="small faint selection-hint">Select words in the ad to comment on them.</p>}
+                  </div>
+                )}
               {v.assets.length > 0 && (
                 <ul className="plain-list">{v.assets.map((a) => <li key={a.name}>{a.name} <span className="faint">SHA-256 <span className="mono">{a.sha256.slice(0, 16)}</span></span></li>)}</ul>
               )}
@@ -99,7 +152,7 @@ export function ItemPage({ id }: { id: string }) {
             <section className="panel stack"><h2>Draft</h2><div className="copy">{it.draft?.copy || <span className="faint">No text yet</span>}</div></section>
           )}
           {it.decisions.length > 0 && <DecisionRecords it={it} />}
-          <Activity it={it} />
+          <Activity it={it} pending={pending} onClearPending={() => setPending(undefined)} onHoverComment={setHoverC} onShowComment={showComment} />
         </div>
 
         <aside className="side" aria-label="Details and actions">
@@ -509,35 +562,51 @@ function DecisionRecords({ it }: { it: Submission }) {
   );
 }
 
-function Activity({ it }: { it: Submission }) {
+interface CommentProps { pending?: CommentAnchor; onClearPending: () => void; onHoverComment: (id?: string) => void; onShowComment: (c: Comment) => void }
+
+const short = (q: string, n = 140) => (q.length > n ? `${q.slice(0, n - 1)}…` : q);
+
+function Activity({ it, ...cp }: { it: Submission } & CommentProps) {
   const { s } = useStore();
   const [tab, setTab] = useState<'comments' | 'history'>('comments');
+  useEffect(() => { if (cp.pending) setTab('comments'); }, [cp.pending]);
   const n = s.events.filter((e) => e.itemId === it.id).length;
   return (
     <section className="panel">
       <h2 style={{ marginBottom: 8 }}>Activity</h2>
       <Tabs value={tab} onChange={setTab} tabs={[['comments', 'Comments'], ['history', `History (${n})`]]} />
-      {tab === 'comments' ? <Conversation it={it} /> : <History it={it} />}
+      {tab === 'comments' ? <Conversation it={it} {...cp} /> : <History it={it} />}
     </section>
   );
 }
 
-function Conversation({ it }: { it: Submission }) {
+function Conversation({ it, pending, onClearPending, onHoverComment, onShowComment }: { it: Submission } & CommentProps) {
   const { s, me } = useStore();
   const [text, setText] = useState('');
   const [internal, setInternal] = useState(false);
   const [error, setError] = useState<string>();
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (pending) { box.current?.focus(); box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, [pending]);
   if (!me) return null;
   const staff = wf.isCompliance(me) || me.role === 'legal';
   const shown = it.comments.filter((c) => staff || !c.internal);
-  const send = () => { const r = act((st, c) => wf.comment(st, c, me.id, it.id, text, internal)); if (r.ok) { setText(''); setError(undefined); } else setError(r.error); };
+  const send = () => {
+    const r = act((st, c) => wf.comment(st, c, me.id, it.id, text, internal, pending));
+    if (r.ok) { setText(''); setError(undefined); onClearPending(); } else setError(r.error);
+  };
   return (
     <div className="activity">
       {it.status !== 'draft' && (
         <div className="activity-item">
           <Avatar user={me} size={32} />
           <div className="stack" style={{ gap: 8 }}>
-            <textarea aria-label="Message" placeholder={staff ? 'Message the requester, or write an internal note' : 'Message your reviewer'} value={text} onChange={(e) => setText(e.target.value)} />
+            {pending && (
+              <div className="anchor-quote pending">
+                <span className="grow">Commenting on v{pending.version}: “{short(pending.quote)}”</span>
+                <button className="icon-button" aria-label="Don't attach this text" title="Don't attach this text" onClick={onClearPending}><Icon.Close /></button>
+              </div>
+            )}
+            <textarea ref={box} aria-label="Message" placeholder={pending ? 'What about this text?' : staff ? 'Message the requester, or write an internal note' : 'Message your reviewer'} value={text} onChange={(e) => setText(e.target.value)} />
             <ErrorText error={error} />
             <div className="row">
               <button className={internal ? undefined : 'primary'} onClick={send}>{internal ? 'Add internal note' : 'Send'}</button>
@@ -548,10 +617,17 @@ function Conversation({ it }: { it: Submission }) {
       )}
       {shown.length === 0 && <p className="muted">No messages yet. Questions go here instead of email, so they stay with the item.</p>}
       {[...shown].reverse().map((c) => (
-        <div key={c.id} className={`activity-item${c.internal ? ' internal' : ''}`}>
+        <div key={c.id} className={`activity-item${c.internal ? ' internal' : ''}`}
+          onMouseEnter={c.anchor ? () => onHoverComment(c.id) : undefined} onMouseLeave={c.anchor ? () => onHoverComment(undefined) : undefined}>
           <Avatar user={wf.userById(s, c.authorId)} size={32} />
           <div style={{ minWidth: 0 }}>
             <div className="by"><b>{wf.userById(s, c.authorId).name}</b><span>v{c.version}, {fmtDateTime(c.at)}{c.internal && ', internal note'}</span></div>
+            {c.anchor && (
+              <button className="anchor-quote" onClick={() => onShowComment(c)} onFocus={() => onHoverComment(c.id)} onBlur={() => onHoverComment(undefined)} title="Show this text in the ad">
+                <span className="grow">On v{c.anchor.version}: “{short(c.anchor.quote)}”</span>
+                <span className="show">Show in ad</span>
+              </button>
+            )}
             <div className="body">{c.text}</div>
           </div>
         </div>

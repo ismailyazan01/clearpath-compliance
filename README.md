@@ -45,7 +45,7 @@ Both use the same deterministic rules engine and the same rules-as-data files in
 | The reviewer finds the missing APR range, again | **Pre-check as you type.** Requesters see blocking findings with the exact quote, the rule and citation, how to fix it, and approved wording they can insert with one click. |
 | Every round reread from the top | **Version diff.** A word-level diff shows what changed. Dismissed findings carry over only where the quoted text is unchanged. |
 | Priority goes to whoever pushes hardest | **Lanes and SLAs.** Each item goes to a lane by risk and is auto-assigned by product skill and current load. The queue is ordered by SLA due date, and requesters are warned when a launch date is at risk. |
-| Feedback scattered across threads | **One conversation per item.** It holds the conversation, internal notes, structured findings and the full history. |
+| Feedback scattered across threads | **One conversation per item.** It holds the conversation, internal notes, structured findings and the full history. Select words in the ad to comment on exactly that text. |
 | "Where is my ad?" | **Live status for every requester and partner:** who has it and when the decision is due. |
 | Legal escalations disappear | **Tracked escalations.** Each escalation has a question, a due date and a recorded answer, and approval is blocked until legal answers. |
 | Conditions buried in email | **Decision records.** Conditions, expiry, approver, second approver, rules version and content hash are stored on the approval. |

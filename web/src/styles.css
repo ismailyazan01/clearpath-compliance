@@ -321,6 +321,8 @@ th.num, td.num { text-align: right; }
 .copy mark.needs_human, .copy mark.advisory { background: var(--warn-wash); box-shadow: inset 0 -2px var(--warn-line); }
 .copy mark.dismissed { box-shadow: inset 0 -1px var(--text-subtlest); }
 .copy mark.focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+.copy mark.commented { text-decoration: underline dotted var(--discovery); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.copy mark.comment-focus { background: var(--discovery-wash); text-decoration-style: solid; text-decoration-color: var(--discovery); }
 .copy ins { background: var(--good-wash); text-decoration: none; }
 .copy del { background: var(--bad-wash); color: var(--bad); }
 
@@ -584,4 +586,15 @@ table.outcomes th[scope="row"] { white-space: nowrap; }
   .picker-trigger .picker-badge, .picker-label { display: none; }
   .picker-name { max-width: 120px; }
 }
+
+/* Comments on selected ad text */
+.copy-wrap { position: relative; }
+.selection-bar { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 6px 8px; background: var(--discovery-wash); border-radius: 6px; }
+.selection-bar .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text-subtle); }
+.selection-hint { margin-top: 8px; }
+.anchor-quote { display: flex; align-items: center; gap: 8px; width: 100%; height: auto; min-height: 32px; margin: 4px 0; padding: 4px 4px 4px 10px; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; font-weight: 400; color: var(--text); background: var(--discovery-wash); border-left: 3px solid var(--discovery); border-radius: 3px; }
+.anchor-quote:hover:not(:disabled) { background: var(--discovery-wash); color: var(--text); }
+.anchor-quote .grow { flex: 1; min-width: 0; }
+.anchor-quote .show { flex: none; color: var(--link); font-weight: 500; padding-right: 6px; }
+.anchor-quote.pending .icon-button { width: 28px; height: 28px; }
 

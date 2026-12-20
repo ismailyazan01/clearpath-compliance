@@ -122,6 +122,14 @@ export interface Version {
   };
 }
 
+/** The piece of ad text a comment is about: offsets into one version's copy, plus the exact quote. */
+export interface CommentAnchor {
+  version: number;
+  start: number;
+  end: number;
+  quote: string;
+}
+
 export interface Comment {
   id: string;
   at: string;
@@ -130,6 +138,8 @@ export interface Comment {
   version: number;
   /** Internal notes are visible to compliance and legal only. */
   internal: boolean;
+  /** Set when the comment was made on selected text. */
+  anchor?: CommentAnchor;
 }
 
 export interface Escalation {

@@ -92,7 +92,16 @@ export const KIND_TONE: Record<Finding['kind'] | 'added', Tone> = {
 };
 
 /** Ad copy with each finding's evidence marked where it sits. */
-export function MarkedCopy({ copy, findings, focusKey, dismissed = new Set<string>() }: { copy: string; findings: Finding[]; focusKey?: string; dismissed?: Set<string> }) {
+export interface CopyComment { id: string; start: number; end: number }
+
+/**
+ * Ad text with finding evidence highlighted. Ranges that comments are attached to get a light
+ * underline, and the comment in focus is highlighted. The text is split at every highlight edge,
+ * so the element's text is always exactly `copy` (comment selection relies on that).
+ */
+export function MarkedCopy({ copy, findings, focusKey, dismissed = new Set<string>(), comments = [], commentFocus }: {
+  copy: string; findings: Finding[]; focusKey?: string; dismissed?: Set<string>; comments?: CopyComment[]; commentFocus?: string;
+}) {
   type M = Span & { kind: string; key: string };
   const marks: M[] = [];
   const pri = { blocking: 0, needs_human: 1, advisory: 2 };
@@ -102,15 +111,19 @@ export function MarkedCopy({ copy, findings, focusKey, dismissed = new Set<strin
       marks.push({ ...e, kind: dismissed.has(f.key) ? 'dismissed' : f.kind, key: f.key });
     }
   }
-  marks.sort((a, b) => a.start - b.start);
+  const cuts = new Set([0, copy.length]);
+  for (const r of [...marks, ...comments]) { cuts.add(Math.max(0, Math.min(copy.length, r.start))); cuts.add(Math.max(0, Math.min(copy.length, r.end))); }
+  const edges = [...cuts].sort((a, b) => a - b);
   const out: ReactNode[] = [];
-  let pos = 0;
-  marks.forEach((m, i) => {
-    if (m.start > pos) out.push(copy.slice(pos, m.start));
-    out.push(<mark key={i} className={`${m.kind}${m.key === focusKey ? ' focus' : ''}`}>{copy.slice(m.start, m.end)}</mark>);
-    pos = m.end;
-  });
-  if (pos < copy.length) out.push(copy.slice(pos));
+  for (let i = 0; i + 1 < edges.length; i++) {
+    const [a, b] = [edges[i], edges[i + 1]];
+    const m = marks.find((x) => x.start <= a && b <= x.end);
+    const onComments = comments.filter((c) => c.start <= a && b <= c.end);
+    const text = copy.slice(a, b);
+    if (!m && !onComments.length) { out.push(text); continue; }
+    const cls = [m?.kind, m && m.key === focusKey ? 'focus' : '', onComments.length ? 'commented' : '', onComments.some((c) => c.id === commentFocus) ? 'comment-focus' : ''].filter(Boolean).join(' ');
+    out.push(<mark key={a} className={cls} data-comments={onComments.length ? onComments.map((c) => c.id).join(' ') : undefined}>{text}</mark>);
+  }
   return <div className="copy">{out}</div>;
 }
 

@@ -106,6 +106,34 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
   check((await status()).includes('approved'), 'lead co-signs and the item is approved');
   check(await p.isVisible('text=co-signed by Maria Chen'), 'decision record shows both approvers');
 
+  console.log('Comments on selected text');
+  await as('u-pshah');
+  const cid = await p.evaluate(() => JSON.parse(localStorage.getItem('clearpath-review-demo/v1')).items.find((i) => i.title === 'Check-your-rate retargeting video - Q1').id);
+  await p.evaluate((id) => { location.hash = `#/item/${id}`; }, cid);
+  await p.waitForSelector('.copy-wrap');
+  check(await p.isVisible('.anchor-quote:has-text("Instant decision online.")'), 'a comment shows the ad text it is about');
+  check((await p.$$('.copy mark.commented')).length > 0, 'the commented text is underlined in the ad');
+  await p.hover('.activity-item:has(.anchor-quote)');
+  check((await p.$$('.copy mark.comment-focus')).length > 0, 'hovering the comment highlights its text');
+  await p.evaluate(() => {
+    const box = document.querySelector('.copy');
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      const i = n.textContent.indexOf('Check your rate online.');
+      if (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 'Check your rate online.'.length); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); break; }
+    }
+    document.querySelector('.copy-wrap').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  });
+  await p.click('button.comment-on-selection');
+  check(await p.isVisible('.anchor-quote.pending:has-text("Check your rate online.")'), 'selecting text and pressing Comment attaches it to the comment box');
+  await p.fill('textarea[aria-label="Message"]', 'Keep this call to action exactly as approved.');
+  await p.click('.activity button.primary:has-text("Send")');
+  await p.waitForTimeout(500); // the app saves to this browser 200 ms after a change
+  const saved = await p.evaluate((id) => JSON.parse(localStorage.getItem('clearpath-review-demo/v1')).items.find((i) => i.id === id).comments.at(-1), cid);
+  check(saved?.anchor?.quote === 'Check your rate online.' && saved.text === 'Keep this call to action exactly as approved.', 'the comment is saved with the exact text it is about');
+  check(await p.isVisible('.activity-item .anchor-quote:has-text("Check your rate online.")'), 'and shows in the conversation');
+
   console.log('Legal answers an escalation');
   await as('u-arivera', '#/queue');
   await p.click('a.card >> nth=0');

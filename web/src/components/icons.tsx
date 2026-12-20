@@ -38,6 +38,8 @@ export const Icon = {
   Play: (p: P) => <Svg {...p}><path d="M5 3.25v9.5L12.5 8 5 3.25z" fill="currentColor" /></Svg>,
   Pause: (p: P) => <Svg {...p}><path d="M5.5 3.5v9M10.5 3.5v9" strokeWidth={2} /></Svg>,
   Arrow: (p: P) => <Svg {...p}><path d="M2.5 8h10M9 4.5L12.5 8 9 11.5" /></Svg>,
+  Comment: (p: P) => <Svg {...p}><path d="M2.5 4a1.5 1.5 0 0 1 1.5-1.5h8A1.5 1.5 0 0 1 13.5 4v5.5A1.5 1.5 0 0 1 12 11H7l-3 2.5V11a1.5 1.5 0 0 1-1.5-1.5V4z" /></Svg>,
+  Close: (p: P) => <Svg {...p}><path d="M4 4l8 8M12 4l-8 8" strokeWidth={1.75} /></Svg>,
   Doc: ({ size = 10 }: P) => (
     <svg width={size} height={size} viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" aria-hidden><path d="M2.5 3h5M2.5 5h5M2.5 7h3" /></svg>
   ),

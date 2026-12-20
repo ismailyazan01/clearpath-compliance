@@ -214,3 +214,36 @@ describe('templates, rate changes and exports', () => {
     expect(byId.get(b.id)).toMatchObject({ decision: 'pending', channel: 'affiliate', partner: 'LoanLantern' });
   });
 });
+
+describe('comments on selected text', () => {
+  it('attaches a comment to an exact range of a version, and refuses anchors that do not match', () => {
+    const s = fresh();
+    const copy = copyOf({ features: ['J-INSTANT'] });
+    const it = wf.submit(s, ctx(), 'u-jortiz', { draft: draft(copy) });
+    const rv = it.assigneeId!;
+    const quote = 'Instant decision online.';
+    const start = copy.indexOf(quote);
+    wf.comment(s, ctx(), rv, it.id, 'Needs substantiation.', false, { version: 1, start, end: start + quote.length, quote });
+    expect(it.comments.at(-1)).toMatchObject({ text: 'Needs substantiation.', anchor: { version: 1, start, end: start + quote.length, quote } });
+    expect(s.events.at(-1)!.summary).toContain('on v1 "Instant decision online."');
+    const bad = (a: Partial<{ version: number; start: number; end: number; quote: string }>) =>
+      () => wf.comment(s, ctx(), rv, it.id, 'x', false, { version: 1, start, end: start + quote.length, quote, ...a });
+    expect(bad({ quote: 'Instant approval online.' })).toThrow(/no longer matches/);
+    expect(bad({ version: 2 })).toThrow(/doesn't exist/);
+    expect(bad({ start: -1 })).toThrow(/outside the ad/);
+    expect(bad({ end: copy.length + 5 })).toThrow(/outside the ad/);
+    const sp = copy.indexOf('\n');
+    expect(bad({ start: sp, end: sp + 1, quote: '\n' })).toThrow(/not just spaces/);
+    expect(it.comments).toHaveLength(1);
+  });
+
+  it('lets the requester side comment on selected text too, and keeps the anchor in the evidence pack', () => {
+    const s = fresh();
+    const copy = copyOf();
+    const it = wf.submit(s, ctx(), 'u-jortiz', { draft: draft(copy) });
+    const quote = copy.slice(0, 10);
+    wf.comment(s, ctx(), 'u-jortiz', it.id, 'Is this headline OK?', false, { version: 1, start: 0, end: 10, quote });
+    expect(evidencePack(s, it.id).comments[0].anchor).toEqual({ version: 1, start: 0, end: 10, quote });
+    expect(() => wf.comment(s, ctx(), 'u-mwebb', it.id, 'Hi', false, { version: 1, start: 0, end: 10, quote })).toThrow(/Not allowed/);
+  });
+});

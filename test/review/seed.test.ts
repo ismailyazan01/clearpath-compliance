@@ -47,3 +47,12 @@ describe('demo seed', () => {
     }
   });
 });
+
+describe('demo seed: comments on selected text', () => {
+  const s = generateSeed({ now: NOW, ref, human });
+  it('includes at least one, and every anchor quotes its version exactly', () => {
+    const anchored = s.items.flatMap((it) => it.comments.filter((c) => c.anchor).map((c) => ({ it, a: c.anchor! })));
+    expect(anchored.length).toBeGreaterThan(0);
+    for (const { it, a } of anchored) expect(it.versions.find((v) => v.n === a.version)!.copy.slice(a.start, a.end)).toBe(a.quote);
+  });
+});

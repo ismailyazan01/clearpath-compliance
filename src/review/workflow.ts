@@ -11,7 +11,7 @@ import type { ReferenceData } from '../types.js';
 import { normalizeForMatch } from '../util/text.js';
 import { sha256Text } from '../util/sha256.js';
 import {
-  APPROVED_STATUSES, OPEN_STATUSES, type Asset, type DecisionRecord, type DismissReason, type Escalation,
+  APPROVED_STATUSES, OPEN_STATUSES, type Asset, type CommentAnchor, type DecisionRecord, type DismissReason, type Escalation,
   type RateSheetChange, type ReviewState, type Status, type Submission, type User, type Version,
 } from './model.js';
 import { rateChangeImpact, type RateChangeInput } from './impact.js';
@@ -368,14 +368,28 @@ export function setChecklist(s: ReviewState, ctx: Ctx, actorId: string, itemId: 
   v.review.checklist[checkId] = value;
 }
 
-export function comment(s: ReviewState, ctx: Ctx, actorId: string, itemId: string, text: string, internal: boolean) {
+export const MAX_ANCHOR_CHARS = 600;
+
+/** Checks that an anchor points at real text in a real version, quoted exactly. */
+export function validAnchor(it: Submission, a: CommentAnchor): CommentAnchor {
+  const v = it.versions.find((x) => x.n === a.version) ?? fail(`Version ${a.version} doesn't exist.`);
+  if (!Number.isInteger(a.start) || !Number.isInteger(a.end) || a.start < 0 || a.end > v.copy.length || a.start >= a.end) fail('The selected text is outside the ad.');
+  if (v.copy.slice(a.start, a.end) !== a.quote) fail('The selected text no longer matches the ad.');
+  if (!a.quote.trim()) fail('Select some words, not just spaces.');
+  if (a.quote.length > MAX_ANCHOR_CHARS) fail(`Select at most ${MAX_ANCHOR_CHARS} characters.`);
+  return { version: a.version, start: a.start, end: a.end, quote: a.quote };
+}
+
+export function comment(s: ReviewState, ctx: Ctx, actorId: string, itemId: string, text: string, internal: boolean, anchor?: CommentAnchor) {
   const u = userById(s, actorId);
   const it = itemById(s, itemId);
   if (!canSee(s, u, it)) fail('Not allowed.');
   if (internal && !(isCompliance(u) || u.role === 'legal')) fail('Only compliance can write internal notes.');
   if (!text.trim()) fail('Write a message.');
-  it.comments.push({ id: `C${++s.counters.comment}`, at: ctx.now, authorId: u.id, text: text.trim(), version: latest(it)?.n ?? 0, internal });
-  event(s, ctx, u.id, 'comment', `${internal ? 'Internal note' : 'Comment'} by ${u.name}`, it.id);
+  const a = anchor ? validAnchor(it, anchor) : undefined;
+  it.comments.push({ id: `C${++s.counters.comment}`, at: ctx.now, authorId: u.id, text: text.trim(), version: latest(it)?.n ?? 0, internal, ...(a ? { anchor: a } : {}) });
+  const on = a ? ` on v${a.version} "${a.quote.length > 60 ? `${a.quote.slice(0, 57)}...` : a.quote}"` : '';
+  event(s, ctx, u.id, 'comment', `${internal ? 'Internal note' : 'Comment'} by ${u.name}${on}`, it.id);
   if (isCompliance(u) || u.role === 'legal') { if (!internal) notify(s, ctx, requesterSideIds(s, it), `New comment on ${it.id}`, it.id); }
   else notify(s, ctx, [it.assigneeId], `New comment on ${it.id} from ${u.name}`, it.id);
 }

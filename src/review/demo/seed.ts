@@ -407,6 +407,11 @@ function showcase(s: ReviewState, o: SeedOptions, ctxAt: (now: string) => wf.Ctx
     const c = ctxAt(at(prevBiz(1), 16, 20));
     for (const f of wf.latest(it)!.precheck.findings) wf.disposeFinding(s, c, it.assigneeId!, it.id, f.key, 'confirmed');
     wf.addFinding(s, c, it.assigneeId!, it.id, 'R-P-LEGIBILITY', 'The disclosure frame is only on screen for one second; keep it up for at least four.');
+    // A comment on selected text in the ad.
+    const v1 = wf.latest(it)!;
+    const quote = 'Instant decision online.';
+    const start = v1.copy.indexOf(quote);
+    if (start >= 0) wf.comment(s, c, it.assigneeId!, it.id, '"Instant" needs proof the decision really is immediate. "Decision in minutes" is fine if it\'s true.', false, { version: v1.n, start, end: start + quote.length, quote });
     wf.requestChanges(s, c, it.assigneeId!, it.id, 'Prequalification ads can\'t say "pre-approved". Notes below.');
   }
   // 9. Draft in progress.
