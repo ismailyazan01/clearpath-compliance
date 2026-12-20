@@ -15,7 +15,7 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('dialog', (d) => d.accept());
-  const as = async (userId, hash) => { await p.click('.picker-trigger'); await p.click(`.picker-row[data-user="${userId}"]`); if (hash) await p.evaluate((h) => { location.hash = h; }, hash); await p.waitForTimeout(150); };
+  const as = async (userId, hash) => { await p.selectOption('#who', userId); if (hash) await p.evaluate((h) => { location.hash = h; }, hash); await p.waitForTimeout(150); };
   const pill = () => p.$eval('.page-head .pill', (e) => e.textContent);
 
   await p.goto(URL);

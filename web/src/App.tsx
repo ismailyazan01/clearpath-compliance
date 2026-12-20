@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { User } from '../../src/review/model.js';
+import type { Role, User } from '../../src/review/model.js';
 import { markNotificationsRead, visibleItems } from '../../src/review/workflow.js';
 import { laneOf } from '../../src/review/routing.js';
 import { act, resetDemo, storageWarning, switchUser, useStore } from './store';
@@ -16,7 +16,11 @@ import { Live } from './pages/Live';
 import { Dashboard } from './pages/Dashboard';
 import { Rules } from './pages/Rules';
 import { Audit } from './pages/Audit';
-import { PersonPicker } from './components/PersonPicker';
+
+const ROLE_GROUP: Record<Role, string> = {
+  requester: 'Marketing requesters', affiliate_manager: 'Affiliate team', partner: 'Affiliate partners (portal)',
+  reviewer: 'Compliance reviewers', lead: 'Compliance leads', legal: 'Legal',
+};
 
 type NavItem = [path: string, label: string, count?: number];
 
@@ -67,6 +71,7 @@ export function App() {
   };
   const notes = me ? s.notifications.filter((n) => n.userId === me.id).slice(-40).reverse() : [];
   const unread = notes.filter((n) => !n.read).length;
+  const groups = Object.entries(ROLE_GROUP).map(([role, label]) => [label, s.users.filter((u) => u.role === role)] as const);
 
   let body;
   switch (page) {
@@ -113,7 +118,15 @@ export function App() {
                 {unread > 0 && <span className="dot">{unread}</span>}
               </button>
             )}
-            <PersonPicker users={s.users} me={me} onPick={(id) => { switchUser(id); const u = s.users.find((x) => x.id === id); window.location.hash = href(home(u)); }} />
+            <label className="small muted nowrap" htmlFor="who">Acting as</label>
+            <select id="who" value={me?.id ?? ''} onChange={(e) => { switchUser(e.target.value); const u = s.users.find((x) => x.id === e.target.value); window.location.hash = href(home(u)); }}>
+              {!me && <option value="">Choose a person…</option>}
+              {groups.map(([label, users]) => (
+                <optgroup key={label} label={label}>
+                  {users.map((u) => <option key={u.id} value={u.id}>{u.name} - {u.title}</option>)}
+                </optgroup>
+              ))}
+            </select>
           </div>
         </div>
         {open && me && (
