@@ -611,3 +611,18 @@ table.outcomes th[scope="row"] { white-space: nowrap; }
 .history-reason { font-size: 12px; line-height: 18px; padding: 0 6px; border-radius: 3px; background: var(--neutral); color: var(--text-subtle); }
 .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+
+/* Creative files: what was read from each, and what wasn't */
+.creative-file { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); min-width: 0; }
+.creative-file.source { border-color: var(--selected-hover); background: linear-gradient(var(--selected), var(--selected)) top / 100% 3px no-repeat, var(--surface); }
+.creative-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.creative-head b { overflow-wrap: anywhere; }
+.creative-notes { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.quote-list { margin: 6px 0 0; padding-left: 18px; }
+.quote-inline { margin-right: 6px; }
+.creative-file .link.small { justify-self: start; }
+.lines-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lines-table th { text-align: left; font-size: 12px; color: var(--text-subtle); font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.lines-table td { padding: 3px 8px; vertical-align: baseline; border-bottom: 1px solid var(--neutral); overflow-wrap: anywhere; }
+.lines-table td:first-child, .lines-table td:nth-child(2) { width: 1%; white-space: nowrap; }
+.file-tag { font-size: 12px; line-height: 18px; padding: 0 6px; border-radius: 3px; background: var(--discovery-wash); color: var(--discovery); }

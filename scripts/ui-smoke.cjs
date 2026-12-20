@@ -247,6 +247,73 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
   await as('u-jortiz', '#/history');
   check(await p.isVisible('text=Past decisions are open to compliance and legal'), 'requesters cannot browse past decisions');
 
+  console.log('Reading creative files: a PDF and a web page');
+  // pdf.js and the samples load only over the web: opened from a file, serve dist/ for this part.
+  let server;
+  let WEB = URL;
+  if (URL.startsWith('file:')) {
+    const http = require('node:http');
+    const fs = require('node:fs');
+    const root = path.resolve(__dirname, '..', 'dist');
+    const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.pdf': 'application/pdf' };
+    server = http.createServer((req, res) => {
+      const f = path.join(root, decodeURIComponent(new globalThis.URL(req.url, 'http://x').pathname));
+      if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' });
+      fs.createReadStream(f).pipe(res);
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    WEB = `http://127.0.0.1:${server.address().port}/index.html`;
+  }
+  const w = await open();
+  await w.goto(WEB);
+  await pickPerson(w, 'u-jortiz');
+  await w.evaluate(() => { location.hash = '#/new'; });
+  await w.fill('input[placeholder^="e.g. Holiday"]', 'Holiday mailer');
+  await w.selectOption('label:has-text("Product") select', 'personal_loan');
+  await w.selectOption('label:has-text("Offer type") select', 'prequalification');
+  await w.selectOption('label:has-text("Channel") select', 'direct_mail');
+  await w.fill('input[type=date]', '2027-06-15');
+  await w.click('button:has-text("holiday mailer (PDF)")');
+  await w.waitForSelector('.creative-file[data-file="holiday-mailer.pdf"]', { timeout: 20000 });
+  await w.waitForTimeout(400);
+  const read = await w.inputValue('textarea.copy-input');
+  check(read.startsWith('Ring in the new year') && read.includes("You're pre-approved!"), 'the PDF\'s text is read into the ad text');
+  check(/Read with pdf\.js [\d.]+: 2 pages/.test(await w.textContent('.creative-file')), 'and the file says which reader read it');
+  check(await w.isVisible('.finding.blocking:has(.rule:text-is("PQ-01"))'), 'the pre-check reads the text from the file (PQ-01 on "pre-approved")');
+  check(await w.isVisible('.finding.needs_human:has-text("Part of holiday-mailer.pdf wasn\'t read")'), 'a scanned page with no text layer goes to a person');
+  await w.fill('textarea.copy-input', read.replace("You're pre-approved!\n", ''));
+  await w.waitForTimeout(400);
+  check(await w.isVisible('.finding.blocking:has-text("In holiday-mailer.pdf")'), 'deleting a claim from the text, not the file, leaves a finding on the file');
+  check(/changed it in 1 place/.test(await w.textContent('.creative-file')), 'and the change from the text as read is counted');
+  await w.click('button:has-text("I think this is wrong")');
+  await w.fill('textarea[aria-label="Explanation for PQ-01"]', 'The printer has the corrected file; this line is gone.');
+  await w.click('button:has-text("Submit for review")');
+  await w.waitForSelector('.item-head .lozenge');
+  const mailerId = (await w.textContent('.item-id')).trim();
+  await pickPerson(w, 'u-mchen');
+  await w.evaluate((i) => { location.hash = `#/item/${i}`; }, mailerId);
+  await w.waitForSelector('.creative-file.source');
+  check(/The requester changed it in 1 place/.test(await w.textContent('.creative-file.source')), 'the reviewer sees the ad text was read from the file and changed');
+  check((await w.textContent('.creative-file.source del')).includes("You're pre-approved!"), 'with the deleted claim shown');
+  check(await w.isVisible('.finding .file-tag:text-is("In holiday-mailer.pdf")'), 'and findings on the file itself are marked as such');
+  await w.click('.creative-file.source button:has-text("Show the text as read")');
+  check((await w.$$eval('.lines-table tbody tr', (x) => x.map((r) => r.children[1].textContent))).includes('6.5 pt'), 'the text as read shows each line\'s size, so fine print can be checked');
+  await pickPerson(w, 'u-lbrooks');
+  await w.evaluate(() => { location.hash = '#/new'; });
+  await w.click('button:has-text("landing page (web page)")');
+  await w.waitForSelector('.creative-file[data-file="landing-page.html"]', { timeout: 20000 });
+  await w.waitForTimeout(300);
+  check((await w.inputValue('textarea.copy-input')).startsWith('Debt consolidation loans | ClearPath Financial'), 'a saved web page is read too, title first');
+  check(await w.isVisible('.creative-file .note:has-text("Approval is guaranteed")'), 'and a hidden passage is shown for a person, not read as visible text');
+  const seeded = await w.evaluate(() => JSON.parse(localStorage.getItem('clearpath-review-demo/v1')).items.find((i) => i.title === 'Holiday mailer - January drop')?.id);
+  await pickPerson(w, 'u-pshah');
+  await w.evaluate((i) => { location.hash = `#/item/${i}`; }, seeded);
+  await w.waitForSelector('.creative-file.source');
+  check(await w.isVisible('.finding .file-tag'), `the demo data includes an item read from a PDF (${seeded})`);
+  await w.context().close();
+  if (server) server.close();
+
   console.log('Layout at narrow widths');
   await as('u-mchen', '#/queue');
   await p.click('button:has-text("Everyone")');

@@ -17,6 +17,7 @@ import { Avatar, Crumbs, Due, ErrorText, KIND_LABEL, KIND_TONE, Lozenge, MarkedC
 import { ItemPath } from '../components/Pipeline';
 import { Icon } from '../components/icons';
 import { AutoChecks } from './Submit';
+import { CreativeFile } from '../components/CreativeFile';
 import { PastDecisionsLink } from './History';
 
 type Run = (fn: Parameters<typeof act>[0]) => boolean;
@@ -131,7 +132,7 @@ export function ItemPage({ id }: { id: string }) {
                 ? <div className="copy">{diffWords(prev.copy, v.copy).map((x, i) => x.t === 'same' ? x.s : x.t === 'add' ? <ins key={i}>{x.s}</ins> : <del key={i}>{x.s}</del>)}</div>
                 : (
                   <div className="copy-wrap" ref={copyRef} onMouseUp={canComment ? captureSelection : undefined} onKeyUp={canComment ? captureSelection : undefined}>
-                    <MarkedCopy copy={v.copy} findings={v.precheck.findings} focusKey={focus} dismissed={new Set(Object.entries(v.review.dispositions).filter(([, d]) => d.status === 'dismissed').map(([k]) => k))}
+                    <MarkedCopy copy={v.copy} findings={v.precheck.findings.filter((f) => !f.source)} focusKey={focus} dismissed={new Set(Object.entries(v.review.dispositions).filter(([, d]) => d.status === 'dismissed').map(([k]) => k))}
                       comments={anchored} commentFocus={hoverC ?? pinC} />
                     {sel ? (
                       <div className="selection-bar" role="status">
@@ -145,7 +146,10 @@ export function ItemPage({ id }: { id: string }) {
                   </div>
                 )}
               {v.assets.length > 0 && (
-                <ul className="plain-list">{v.assets.map((a) => <li key={a.name}>{a.name} <span className="faint">SHA-256 <span className="mono">{a.sha256.slice(0, 16)}</span></span></li>)}</ul>
+                <div className="stack" style={{ gap: 8 }}>
+                  <h3>Creative files</h3>
+                  {v.assets.map((a) => <CreativeFile key={a.sha256} asset={a} copy={v.copy} isSource={a.sha256 === v.copySource} side="reviewer" />)}
+                </div>
               )}
               <p className="small faint">Checked {fmtDate(v.precheck.ruleDate, { year: true })} against rules <span className="mono">{v.precheck.referenceVersion}</span>. Content hash <span className="mono">{v.contentHash.slice(0, 16)}</span>.</p>
             </section>
@@ -279,7 +283,12 @@ function ReviewPanel({ it, v, onFocus }: { it: Submission; v: Version; onFocus: 
 }
 
 function FindingHead({ f }: { f: Finding }) {
-  return <><div className="kind"><Lozenge tone={KIND_TONE[f.kind]}>{KIND_LABEL[f.kind]}</Lozenge><span className="rule">{f.criterionId ?? f.featureId}</span></div><div className="title">{f.title}</div></>;
+  return (
+    <>
+      <div className="kind"><Lozenge tone={KIND_TONE[f.kind]}>{KIND_LABEL[f.kind]}</Lozenge><span className="rule">{f.criterionId ?? f.featureId}</span>{f.source && <span className="file-tag">In {f.source.name}</span>}</div>
+      <div className="title">{f.title}</div>
+    </>
+  );
 }
 
 function FindingReview({ it, v, f, run, onFocus }: { it: Submission; v: Version; f: Finding; run: Run; onFocus: (k?: string) => void }) {

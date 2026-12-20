@@ -17,6 +17,7 @@ import {
 import { rateChangeImpact, type RateChangeInput } from './impact.js';
 import { historyBaseline, historyRange, type HistoryFile } from './history.js';
 import { blocking, humanChecks, intakeIssues, needsHuman, precheck, type Draft, type HumanCheckDef } from './precheck.js';
+import { copySourceAsset, editedFromFile, withFileFindings } from './creative.js';
 import { addBusinessDays, addMonths, businessDate, isTimeZone } from './time.js';
 import { renderTemplate, templateFieldProblems } from './rules.js';
 import { autoAssign } from './routing.js';
@@ -110,6 +111,8 @@ export interface SubmitInput {
   itemId?: string;
   draft: Draft;
   assets?: Asset[];
+  /** SHA-256 of the attached file whose text the requester used as the ad text. */
+  copySource?: string;
   /** Explanations for blocking findings the requester decided not to fix (finding key -> note). */
   responses?: Record<string, string>;
   /** Blocking finding keys seen while drafting (to count fixes made before compliance saw the item). */
@@ -134,7 +137,7 @@ export function saveDraft(s: ReviewState, ctx: Ctx, actorId: string, input: Subm
     event(s, ctx, u.id, 'draft_created', `Draft created: ${d.title || 'untitled'}`, it.id);
   }
   Object.assign(it, fieldsFrom(d));
-  it.draft = { copy: d.copy, assets: input.assets ?? [], savedAt: ctx.now };
+  it.draft = { copy: d.copy, assets: input.assets ?? [], copySource: copySourceAsset(input.assets ?? [], input.copySource)?.sha256, savedAt: ctx.now };
   return it;
 }
 
@@ -194,7 +197,10 @@ export function submit(s: ReviewState, ctx: Ctx, actorId: string, input: SubmitI
     s.items.push(it);
   }
 
-  const pc = precheck(d, ctx.ref, businessToday(s, ctx));
+  const assets = input.assets ?? [];
+  const source = copySourceAsset(assets, input.copySource);
+  if (input.copySource && !source) fail('The ad text is marked as read from a file that is not attached. Attach the file again, or type the text.');
+  const pc = withFileFindings(precheck(d, ctx.ref, businessToday(s, ctx)), d, assets, source?.sha256, ctx.ref);
   const responses: Version['responses'] = {};
   for (const f of blocking(pc)) {
     const note = input.responses?.[f.key]?.trim();
@@ -206,11 +212,10 @@ export function submit(s: ReviewState, ctx: Ctx, actorId: string, input: SubmitI
   }
 
   const prev = latest(it);
-  const assets = input.assets ?? [];
   const contentHash = sha256Text([input.draft.copy, ...assets.map((a) => `${a.name}:${a.sha256}`)].join('\n'));
   const keys = new Set(pc.findings.map((f) => f.key));
   const v: Version = {
-    n: (prev?.n ?? 0) + 1, createdAt: ctx.now, authorId: u.id, copy: d.copy, contentHash, assets,
+    n: (prev?.n ?? 0) + 1, createdAt: ctx.now, authorId: u.id, copy: d.copy, contentHash, assets, copySource: source?.sha256,
     changeNote: input.changeNote?.trim() || undefined, precheck: pc, responses,
     fixedBeforeSubmit: [...new Set(input.seenBlocking ?? [])].filter((k) => !keys.has(k)),
     review: { dispositions: {}, added: [], checklist: {} },
@@ -231,7 +236,7 @@ export function submit(s: ReviewState, ctx: Ctx, actorId: string, input: SubmitI
 
   const isFirst = v.n === 1;
   event(s, ctx, u.id, isFirst ? 'submitted' : 'resubmitted',
-    `${isFirst ? 'Submitted' : `Version ${v.n} submitted`} with ${blocking(pc).length} blocking (explained), ${pc.findings.length - blocking(pc).length} other findings; ${v.fixedBeforeSubmit.length} fixed before submitting`, it.id);
+    `${isFirst ? 'Submitted' : `Version ${v.n} submitted`} with ${blocking(pc).length} blocking (explained), ${pc.findings.length - blocking(pc).length} other findings; ${v.fixedBeforeSubmit.length} fixed before submitting${source ? `; ad text read from ${source.name}${editedFromFile(d.copy, source) ? ', then changed by the requester' : ''}` : ''}`, it.id);
 
   // Exact match to an approved template, clean under today's rules: approved on the template's authority.
   const clean = pc.findings.length === 0;

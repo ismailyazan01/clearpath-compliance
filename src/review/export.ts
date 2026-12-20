@@ -74,6 +74,7 @@ export function evidencePack(s: ReviewState, itemId: string) {
     decisions: it.decisions.map((d) => ({ ...d, by: name(d.by), secondApproval: d.secondApproval && { ...d.secondApproval, by: name(d.secondApproval.by) } })),
     versions: it.versions.map((v) => ({
       n: v.n, createdAt: v.createdAt, author: name(v.authorId), contentHash: v.contentHash, assets: v.assets, copy: v.copy, changeNote: v.changeNote,
+      adTextReadFrom: v.copySource ? v.assets.find((a) => a.sha256 === v.copySource)?.name : undefined,
       precheck: { ruleDate: v.precheck.ruleDate, referenceVersion: v.precheck.referenceVersion, referenceSha: v.precheck.referenceSha, findings: v.precheck.findings, passed: v.precheck.autoChecks },
       requesterExplanations: v.responses,
       reviewerDecisions: Object.fromEntries(Object.entries(v.review.dispositions).map(([k, d]) => [k, { ...d, by: name(d.by) }])),

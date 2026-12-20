@@ -41,6 +41,7 @@ Both use the same deterministic rules engine and the same rules-as-data files in
 
 | Today (Excel and email) | ClearPath Review |
 |---|---|
+| Someone retypes the PDF into the email, and the PDF says something else | **Text read from the file.** Attach a PDF or a saved web page and its text becomes the ad text, read deterministically (pdf.js for PDFs, the browser's own parser for pages; no OCR, no AI). The file's own text is checked too, so a claim deleted from the text but still in the PDF is caught. Any change the requester makes to the text as read is shown to the reviewer. What can't be read (a scanned page, a hidden passage) goes to a person. |
 | A submission email missing the product, platform, landing page or launch date | **Structured intake.** Required fields depend on the channel, and the item can't be submitted without them. |
 | The reviewer finds the missing APR range, again | **Pre-check as you type.** Requesters see blocking findings with the exact quote, the rule and citation, how to fix it, and approved wording they can insert with one click. |
 | Every round reread from the top | **Version diff.** A word-level diff shows what changed. Dismissed findings carry over only where the quoted text is unchanged. |
@@ -108,6 +109,13 @@ time.
 
    Use *Insert approved text*, delete the two bad lines, and *Submit for review* unlocks. Under
    *My items* she has an item waiting for her fixes: revise it and see the diff.
+
+   Start another submission (personal loan, prequalification, direct mail) and attach the sample
+   *holiday mailer (PDF)*. Its text becomes the ad text, and the pre-check flags "You're
+   pre-approved!". Delete that line from the text: the finding moves to the file, because the
+   mailer itself still says it. Page 2 is a scanned reply card with no text layer, so a person has
+   to read it. The sample *landing page* shows a web page read the same way, with a hidden "approval
+   is guaranteed" passage set aside for a person.
 2. **Priya Shah (reviewer).** Open the *Queue*. Lanes, due dates and finding counts are visible
    up front.
    - Open a **Needs attention** item. The requester explained a blocking finding: "10 years" in
@@ -115,6 +123,9 @@ time.
      the pattern. Dismiss it with a reason and a note, tick the human checklist, and approve. It
      waits for a lead's second approval.
    - Open **Rate check reminder email #4** for a v2 diff, with the earlier dismissal carried over.
+   - Open **Holiday mailer - January drop**: the ad text was read from a PDF. The file panel shows
+     what the requester changed from the text as read, and every line with its type size. The
+     finding marked *In holiday-mailer.pdf* is on the file itself.
    - Under a finding, follow the *past decisions* link: the library opens filtered to past items
      where reviewers gave the same reason, or used the same wording, with how they were decided.
      *Past decisions* in the sidebar searches all 2,434 Excel-era decisions; try `"lowest rate"`.
@@ -220,9 +231,11 @@ The policy lives in `src/review/workflow.ts` and is covered by tests.
   - Tier 1 submits directly.
   - Tier 2 submits through its affiliate manager.
   - Tier 3 may only publish exact copies of approved templates.
-- **Text first.** The checked text is the ad text the requester enters: everything the consumer
-  sees or hears. Creative files are attached and fingerprinted, and a human checklist item
-  confirms the file matches the text.
+- **Text first.** The checked text is the ad text: everything the consumer sees or hears. For a
+  PDF or a saved web page it is read from the file, and the requester corrects anything the reader
+  got wrong; for other files (images, video, design files) the requester enters it. Every file is
+  fingerprinted, the approval attaches to it, and a human checklist item confirms the file matches
+  the text.
 - **Prequalification.** Mortgage marketing is prequalification only. Personal loans and cards
   can be either a product offer or prequalification.
 
@@ -234,8 +247,9 @@ The policy lives in `src/review/workflow.ts` and is covered by tests.
 | Data | Synthetic, in the browser's local storage | Database (e.g. Postgres) with an append-only audit table and retention |
 | Identity | "Acting as" picker | SSO with roles. Partners get scoped portal accounts. |
 | Checks | Run in the browser | The same `src/review` code also runs server-side at submit, so a modified client can't bypass a rule |
-| Files | Fingerprinted in the browser; content not kept | Stored by content hash in object storage |
-| Text from images, PDFs, video | Requester enters the text | Deterministic extraction: PDF text layer, design-file text layers, OCR with confidence scores, compared with the entered text. No LLM in the extraction path. |
+| Files | Fingerprinted and read in the browser; the text read is kept, the file isn't | Stored by content hash in object storage |
+| Text from PDFs and web pages | Read in the browser: pdf.js for the PDF text layer, the browser's HTML parser for saved pages. The requester's browser does the reading, so a modified client could send other text. | The same readers run on the server on the stored file, so the text checked is the file's. Landing pages are fetched by URL and rendered headless, so text hidden by stylesheets is known too. |
+| Text from images, video, design files | Requester enters the text | Not built. Next: OCR with confidence scores (low confidence to a person), design-file text layers, video frames and a speech-to-text draft, each compared with the entered text. No LLM in the extraction path. |
 | Notifications | In-app | Plus email or chat, and reminders for expiries and SLAs |
 | Past decisions | The demo's synthetic tracker, loaded automatically; records kept in this browser (IndexedDB) | `npm run history` on the real tracker and email export, imported by a lead into a database table, with the source files' SHA-256 kept |
 | Rules editing | Rate sheets and settings in the UI; other rules as reviewed JSON | The same, with lead approval and a back-test before a rule change goes live |
@@ -247,7 +261,16 @@ The policy lives in `src/review/workflow.ts` and is covered by tests.
   exists to close those gaps over time. The checks also raise false positives, like "10 years"
   as a loan term. The dismissal-rate panel exists to find and fix them.
 - **Not checked automatically:** layout, font size and placement, imagery, landing-page
-  consistency and fair-lending targeting. They are human checklist items.
+  consistency and fair-lending targeting. They are human checklist items. For a PDF the reviewer
+  sees each line's type size, but nothing judges it.
+- **What the file readers can't see.** Text inside images, scanned pages, video and audio aren't
+  read (a page with no text layer goes to a person). A saved web page is read from its markup, not
+  rendered: text its stylesheets hide or shrink is read as ordinary text, and text a script adds
+  after loading is missing (a page that is mostly script goes to a person). The browser can't fetch
+  a landing page from another site, so the requester attaches it saved (Save as, "Web page,
+  complete"). Reading order in a PDF follows how the file was written, which is nearly always the
+  visual order; multi-column layouts can come out interleaved, and the requester corrects them.
+  PDFs are read when the app is served over the web (the live site), not opened from disk.
 - **Updates go back into review.** An update to an approved item takes it back into review. The
   earlier approval stays in its decision record, but the item leaves the live registry until the
   update is decided.
@@ -271,8 +294,8 @@ Requires Node 20 or later.
 ```bash
 npm install
 npm run dev          # review app at http://localhost:5173
-npm run build        # dist/index.html (one self-contained file, ~580 KB) and dist/demo-history.json
-npm test             # 119 tests: review workflow, pre-check, seed, exports, pipeline, probability model, history import, and the audit
+npm run build        # dist/index.html (one self-contained file, ~600 KB), the demo history, pdf.js and the sample files
+npm test             # 146 tests: review workflow, pre-check, seed, exports, pipeline, probability model, history import, file readers, and the audit
 npm run typecheck    # strict TypeScript for the engine, the audit and the web app
 npm run test:ui      # browser smoke test of dist/ (needs Playwright with Chromium)
 ```
@@ -316,10 +339,13 @@ GitHub Pages (enable Pages with "GitHub Actions" as the source in the repository
 | `src/review/metrics.ts` | Dashboard metrics, rule performance, missed-by-automation, team norms |
 | `src/review/pipeline.ts` | Stages and the moves between them, replayed from the audit log; weekly stage snapshots |
 | `src/review/probability.ts` | The probability model: Markov chain by stage or by stage and round, Dirichlet posterior, outcome chances, time to a decision, and its checks |
+| `src/creative/` | File readers: `pdf.ts` (pdf.js text layer to lines with type sizes; pages with no text layer, images), `html.ts` (visible text of a saved page; title and search description, hidden passages, images, scripts) |
+| `src/review/creative.ts` | What files add to the pre-check: findings in the file's own text but not the ad text, and one needs-a-person finding per file for what wasn't read |
+| `scripts/lib/`, `samples/creative/` | The sample holiday mailer (PDF, built in code with pdf-lib) and landing page |
 | `src/review/history.ts` | Past decisions: records from the audit importer, the Excel-era baseline, file checks and search |
 | `src/import/history.ts`, `scripts/import-history.ts` | `npm run history`: builds a history file from trackers, emails, copy and manual links |
 | `src/review/export.ts` | Tracker CSV (audit-compatible) and evidence packs |
 | `src/review/demo/` | Synthetic copy composer and the deterministic simulation behind the demo data |
-| `web/` | React app (Vite). `store.ts` runs workflow actions on the state and keeps tabs in step; `historyStore.ts` keeps imported past decisions; `pages/` has one file per screen |
+| `web/` | React app (Vite). `store.ts` runs workflow actions on the state and keeps tabs in step; `historyStore.ts` keeps imported past decisions; `lib/readCreative.ts` reads attached files, loading pdf.js the first time a PDF is attached; `pages/` has one file per screen |
 | `test/review/` | Workflow guards, pre-check and copy composer, seed invariants, rate change, export round trip, pipeline replay, probability model, history import and search |
 | `src/cli.ts`, `src/import/`, `src/model/`, `src/analysis/`, `src/report/` | The historical audit: [docs/AUDIT.md](docs/AUDIT.md) |

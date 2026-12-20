@@ -4,7 +4,7 @@ import { Avatar, Panel } from '../components/ui';
 import { Icon } from '../components/icons';
 
 const PERSONAS: { id: string; go: string; what: string }[] = [
-  { id: 'u-jortiz', go: '/new', what: 'Submits an ad and sees the pre-check catch problems while typing. One of her items is waiting on her fixes.' },
+  { id: 'u-jortiz', go: '/new', what: 'Submits an ad and sees the pre-check catch problems while typing, or attaches a PDF or web page and its text is read in. One of her items is waiting on her fixes.' },
   { id: 'u-pshah', go: '/queue', what: 'Works the queue. Findings arrive with the quoted text; she confirms or dismisses them with a reason, then decides.' },
   { id: 'u-mchen', go: '/dashboard', what: 'Co-signs risky approvals, watches turnaround and rule performance, and checks the impact of a rate change.' },
   { id: 'u-klee', go: '/mine', what: 'Submits for affiliate partners, tracks their items and uses approved templates for the long tail.' },
@@ -53,6 +53,7 @@ export function Start() {
           <li><b>Deterministic checks, no AI in the decision.</b> Every finding comes from a rule in the versioned checklist and quotes the exact text. The same input gives the same result.</li>
           <li><b>Only a person approves.</b> The pre-check can only add findings. A clean pre-check means "no automated findings", never "compliant". The one exception is an exact match to a template a named person approved, and those are spot-checked.</li>
           <li><b>Missing information never passes.</b> A rule that can't be evaluated becomes "needs a person".</li>
+          <li><b>Files are read, not guessed at.</b> A PDF's text layer and a web page's markup are read the same way every time, with no OCR or AI. A scanned page or a hidden passage goes to a person, and any change from the text as read is shown to the reviewer.</li>
           <li><b>Blocking and advisory are kept apart.</b> Only hard checklist rules block. Judgment calls are advisory and show how the team decided similar wording before. Each rule's dismissal rate is tracked, so noisy rules get fixed.</li>
           <li><b>Dismissing a blocking finding takes a reason, a note and a second approver.</b> That is the pattern the historical audit flagged.</li>
           <li><b>Dates follow the company clock.</b> "Today", due dates and the rules in effect are counted in the company's time zone, wherever the reviewer sits.</li>

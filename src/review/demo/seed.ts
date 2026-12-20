@@ -10,6 +10,8 @@ import { renderTemplate } from '../rules.js';
 import { addBusinessDays, addCalendarDays, businessDate, businessHour, businessTime } from '../time.js';
 import * as wf from '../workflow.js';
 import { composeCopy, possibleDefects, pickFeatures, type CopySpec, type Defect, type FeatureId, type Hidden } from './copy.js';
+import { SAMPLE_MAILER } from './sample-extraction.js';
+import { withFileFindings } from '../creative.js';
 
 export const USERS: User[] = [
   { id: 'u-jortiz', name: 'Jessica Ortiz', role: 'requester', title: 'Paid social manager' },
@@ -453,5 +455,17 @@ function showcase(s: ReviewState, o: SeedOptions, ctxAt: (now: string) => wf.Ctx
     s.settings.spotCheckRate = 1;
     wf.submit(s, ctxAt(ago(50)), 'u-clane', { draft: { ...draftFor(mk(base, {}), renderTemplate(tpl, fields), today), title: base.title }, templateId: tpl.id, templateFields: fields });
     s.settings.spotCheckRate = rate;
+  }
+  // 12. Ad text read from a PDF: the requester deleted "You're pre-approved!" from the text but not
+  // from the mailer itself, and page 2 is a scanned reply card the reader can't read. Last, so it
+  // doesn't change who the items above are assigned to.
+  {
+    const plan = mk({ requesterId: 'u-jortiz', product: 'personal_loan', offerType: 'prequalification', channel: 'direct_mail', title: 'Holiday mailer - January drop' }, {});
+    const read = SAMPLE_MAILER.extraction!.text;
+    const copy = read.replace("You're pre-approved!\n", '').replace('Combine high-interest', 'Combine your high-interest');
+    const draft = { ...draftFor(plan, copy, today), description: 'Letter-size mailer, 2 pages: offer letter and reply card.' };
+    const pc = withFileFindings(precheck(draft, o.ref, today), draft, [SAMPLE_MAILER], SAMPLE_MAILER.sha256, o.ref);
+    const responses = Object.fromEntries(blocking(pc).map((f) => [f.key, 'The printer has the corrected file; this line is gone from the final print run.']));
+    wf.submit(s, ctxAt(ago(40)), 'u-jortiz', { draft, assets: [SAMPLE_MAILER], copySource: SAMPLE_MAILER.sha256, responses, requesterId: 'u-jortiz' });
   }
 }

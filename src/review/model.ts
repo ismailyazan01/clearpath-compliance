@@ -57,6 +57,8 @@ export interface Finding {
   fix?: string;
   /** Text the requester can insert with one click (an approved disclosure, opt-out line, etc.). */
   insert?: string;
+  /** Set when the finding is about a creative file's own text, not the ad text: evidence offsets are into that file's text. */
+  source?: { sha256: string; name: string };
 }
 
 export interface AutoCheck { criterionId: string; title: string; status: 'pass' | 'not_triggered'; message: string }
@@ -100,7 +102,41 @@ export interface AddedFinding {
 
 export interface RequesterResponse { kind: 'explained'; note: string }
 
-export interface Asset { name: string; bytes: number; sha256: string }
+export interface Asset {
+  name: string;
+  bytes: number;
+  sha256: string;
+  /** Text read from the file (PDF text layer or web page), when it is a kind the app reads. */
+  extraction?: Extraction;
+  /** Why a PDF or web page couldn't be read (password, damaged file). The file is still fingerprinted. */
+  readError?: string;
+}
+
+/**
+ * Text read from a creative file by a deterministic reader: the PDF's text layer (pdf.js) or a web
+ * page's markup. No OCR, no LLM. What the reader can't see (text in images, pages without a text
+ * layer, hidden passages) is listed in notes; the ones marked `person` become a needs-a-person finding.
+ */
+export interface Extraction {
+  kind: 'pdf' | 'html';
+  /** The reader and its version, e.g. "pdf.js 6.5.438". */
+  reader: string;
+  pages?: number;
+  /** The text as read, one line per line of the file; what "Use as the ad text" copies. */
+  text: string;
+  /** PDF: the page and text size (points) of each line, for checking fine print. */
+  lines?: ExtractedLine[];
+  notes: ExtractionNote[];
+}
+export interface ExtractedLine { page: number; size: number; text: string }
+export type ExtractionNoteKind = 'no_text_layer' | 'images' | 'small_text' | 'hidden_text' | 'scripted' | 'alt_text' | 'page_meta' | 'stylesheets' | 'truncated' | 'empty';
+export interface ExtractionNote {
+  kind: ExtractionNoteKind;
+  /** True when a person must look: the text may be incomplete. */
+  person: boolean;
+  message: string;
+  quotes?: string[];
+}
 
 export interface Version {
   n: number;
@@ -109,6 +145,8 @@ export interface Version {
   copy: string;
   contentHash: string;
   assets: Asset[];
+  /** SHA-256 of the file whose text the requester used as the ad text. The difference between the two is the requester's correction. */
+  copySource?: string;
   changeNote?: string;
   precheck: PrecheckResult;
   /** Blocking findings the requester chose to submit with an explanation instead of fixing. */
@@ -204,7 +242,7 @@ export interface Submission {
   /** First approval waiting for a lead's co-signature (a blocking finding was dismissed). */
   pendingDecision?: DecisionRecord;
   /** Unsubmitted working copy. */
-  draft?: { copy: string; assets: Asset[]; savedAt: string };
+  draft?: { copy: string; assets: Asset[]; copySource?: string; savedAt: string };
 }
 
 export interface Template {
