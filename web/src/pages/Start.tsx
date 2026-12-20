@@ -1,86 +1,66 @@
 import { switchUser, useStore } from '../store';
 import { href } from '../router';
+import { Avatar, Panel } from '../components/ui';
+import { Icon } from '../components/icons';
 
 const PERSONAS: { id: string; go: string; what: string }[] = [
-  { id: 'u-jortiz', go: '/new', what: 'Submit an ad and watch the pre-check catch problems as you type. One of your items is waiting on your fixes.' },
-  { id: 'u-pshah', go: '/queue', what: 'Work the queue: findings come pre-filled with quoted evidence; confirm, dismiss with a reason, approve.' },
-  { id: 'u-mchen', go: '/dashboard', what: 'Throughput, turnaround, rule performance, second approvals, and the rate-change impact tool.' },
-  { id: 'u-klee', go: '/mine', what: 'Submit for partners, track their items, and use approved templates for the long tail.' },
-  { id: 'u-clane', go: '/templates', what: 'A template-only partner: exact matches to approved templates are approved instantly, with spot checks.' },
-  { id: 'u-arivera', go: '/queue', what: 'Answer escalations from compliance with a recorded decision.' },
+  { id: 'u-jortiz', go: '/new', what: 'Submits an ad and sees the pre-check catch problems while typing. One of her items is waiting on her fixes.' },
+  { id: 'u-pshah', go: '/queue', what: 'Works the queue. Findings arrive with the quoted text; she confirms or dismisses them with a reason, then decides.' },
+  { id: 'u-mchen', go: '/dashboard', what: 'Co-signs risky approvals, watches turnaround and rule performance, and checks the impact of a rate change.' },
+  { id: 'u-klee', go: '/mine', what: 'Submits for affiliate partners, tracks their items and uses approved templates for the long tail.' },
+  { id: 'u-clane', go: '/templates', what: 'A template-only partner. An exact match to an approved template is approved at once, and some are spot-checked.' },
+  { id: 'u-arivera', go: '/queue', what: 'Answers questions compliance escalates to legal, with a recorded decision.' },
 ];
 
 export function Start() {
   const { s } = useStore();
   const enter = (id: string, path: string) => { switchUser(id); window.location.hash = href(path); };
   return (
-    <div className="stack" style={{ gap: 18 }}>
-      <div className="card hero">
-        <h1>Marketing compliance review, without the spreadsheet and the inbox</h1>
-        <p className="muted" style={{ maxWidth: 860, fontSize: 15 }}>
-          ClearPath Review replaces the Excel tracker and email threads with one workspace. Requesters get
-          an instant pre-check against the same rules compliance uses, before anything reaches a reviewer.
-          Reviewers get each item with findings already quoted, a checklist, and only what changed since the last round.
+    <div className="stack sections" style={{ maxWidth: 1040 }}>
+      <div className="stack" style={{ maxWidth: 820 }}>
+        <span className="row" style={{ gap: 10 }}><span className="logo big" aria-hidden><Icon.Logo size={18} /></span><span className="muted" style={{ fontWeight: 600 }}>ClearPath Review</span></span>
+        <h1 style={{ fontSize: 32, lineHeight: '40px' }}>Marketing compliance review in one place</h1>
+        <p className="muted" style={{ fontSize: 16, lineHeight: '24px' }}>
+          ClearPath Review replaces the spreadsheet tracker and the email threads.
+          Requesters get the pre-check compliance uses, while they write.
+          Reviewers get each item with the findings already quoted, a checklist, and only what changed since the last round.
           Every approval records who approved which version, under which rules.
         </p>
-        <div className="row" style={{ marginTop: 10 }}>
-          <button className="primary" onClick={() => enter('u-jortiz', '/new')}>Try it as a marketer</button>
-          <button onClick={() => enter('u-pshah', '/queue')}>Try it as a reviewer</button>
-          <button onClick={() => enter('u-mchen', '/dashboard')}>Try it as the compliance lead</button>
-        </div>
       </div>
 
-      <div>
+      <section className="stack">
         <h2>Pick a person to act as</h2>
-        <div className="grid thirds">
+        <div className="personas">
           {PERSONAS.map((p) => {
             const u = s.users.find((x) => x.id === p.id)!;
             return (
-              <div key={p.id} className="card persona">
-                <div className="name">{u.name}</div>
-                <div className="small muted">{u.title}</div>
-                <div className="grow">{p.what}</div>
-                <div><button className="sm" onClick={() => enter(p.id, p.go)}>Continue as {u.name.split(' ')[0]} →</button></div>
+              <div key={p.id} className="persona">
+                <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
+                  <Avatar user={u} size={36} />
+                  <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600 }}>{u.name}</div><div className="small faint">{u.title}</div></div>
+                </div>
+                <p className="muted">{p.what}</p>
+                <div><button className="primary" onClick={() => enter(p.id, p.go)}>Continue as {u.name.split(' ')[0]}</button></div>
               </div>
             );
           })}
         </div>
-        <p className="small muted" style={{ marginTop: 8 }}>You can switch people at any time with “Acting as” in the header. In production, this is single sign-on with roles; affiliate partners see only their own items.</p>
-      </div>
+        <p className="small faint">Switch at any time with the person menu at the top right. In production this is single sign-on with roles, and affiliate partners see only their own items.</p>
+      </section>
 
-      <div className="grid halves">
-        <div className="card pad">
-          <h2>Where the time goes today, and what changes</h2>
-          <table className="t">
-            <thead><tr><th>Excel and email today</th><th>Here</th></tr></thead>
-            <tbody>
-              <tr><td>“What product is this? What's the landing page?”</td><td>Required intake fields by channel; can't submit without them</td></tr>
-              <tr><td>Reviewer finds the missing APR range, again</td><td>Requester sees it while typing, with the fix and the approved wording to insert</td></tr>
-              <tr><td>Rereading every version from the top</td><td>Word-level diff between versions; dismissed findings stay dismissed if the text didn't change</td></tr>
-              <tr><td>Priority by whoever emails loudest</td><td>Lanes by risk, ordered by SLA due date, auto-assigned by product and load</td></tr>
-              <tr><td>“Where is my ad?”</td><td>Live status, due date and who has it, for every requester and partner</td></tr>
-              <tr><td>Rate change: two days of “is this still running?”</td><td>Every approved item that quotes the old rate, found before the change takes effect</td></tr>
-              <tr><td>Audit: a week of searching Outlook</td><td>One-click evidence pack: version, content hash, findings, approver, rules version</td></tr>
-              <tr><td>10,000 affiliates</td><td>Approved templates for the long tail: exact matches approved instantly, 10% spot-checked</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div className="card pad">
-          <h2>Design principles</h2>
-          <ul className="principles">
-            <li><b>Deterministic checks, no AI in the decision path.</b> Every finding comes from a rule in the versioned checklist and quotes the exact text. Same input, same result.</li>
-            <li><b>Nothing approves an item but a person.</b> The pre-check can only add findings. A clean pre-check means “no automated findings”, never “compliant”. The one exception is an exact match to a template a named person approved, and those are spot-checked.</li>
-            <li><b>Missing information never passes.</b> A rule that can't be evaluated becomes “needs a person”.</li>
-            <li><b>Blocking vs advisory, measured.</b> Only hard checklist rules block. Judgment calls are advisory and show how the team decided similar wording before. Each rule's dismissal rate is tracked, so noisy rules get fixed before they cause alert fatigue.</li>
-            <li><b>Dismissing a blocking finding needs a reason, a note and a second approver.</b> That is exactly the pattern the historical audit flagged.</li>
-            <li><b>No data leaves.</b> The checks run locally; there is no cloud model. In this demo everything runs in your browser.</li>
-          </ul>
-          <details>
-            <summary>How this relates to the historical consistency audit</summary>
-            <p>The same rules engine powers the counsel-directed audit of past decisions (the command-line tool in this repository). This tool's tracker export uses the old spreadsheet's columns, so the audit can read new records too. The audit's privileged outputs are not used here; this tool's records are ordinary business records.</p>
-          </details>
-        </div>
-      </div>
+      <Panel title="How it decides">
+        <ul className="stack" style={{ gap: 8 }}>
+          <li><b>Deterministic checks, no AI in the decision.</b> Every finding comes from a rule in the versioned checklist and quotes the exact text. The same input gives the same result.</li>
+          <li><b>Only a person approves.</b> The pre-check can only add findings. A clean pre-check means "no automated findings", never "compliant". The one exception is an exact match to a template a named person approved, and those are spot-checked.</li>
+          <li><b>Missing information never passes.</b> A rule that can't be evaluated becomes "needs a person".</li>
+          <li><b>Blocking and advisory are kept apart.</b> Only hard checklist rules block. Judgment calls are advisory and show how the team decided similar wording before. Each rule's dismissal rate is tracked, so noisy rules get fixed.</li>
+          <li><b>Dismissing a blocking finding takes a reason, a note and a second approver.</b> That is the pattern the historical audit flagged.</li>
+          <li><b>Dates follow the company clock.</b> "Today", due dates and the rules in effect are counted in the company's time zone, wherever the reviewer sits.</li>
+          <li><b>The pipeline is the audit log.</b> Every stage count and every flow on the pipeline view is replayed from the append-only log, so the picture can't drift from the record.</li>
+          <li><b>No data leaves.</b> The checks run locally. In this demo everything runs in your browser.</li>
+        </ul>
+        <p className="small faint">The same rules engine runs the counsel-directed audit of past decisions, the command-line tool in this repository. The tracker export here uses the old spreadsheet's columns, so the audit can read new records too.</p>
+      </Panel>
     </div>
   );
 }

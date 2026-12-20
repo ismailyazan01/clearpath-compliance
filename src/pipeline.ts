@@ -11,6 +11,7 @@ import { join, relative, resolve } from 'node:path';
 import type { DataIssue, Flag, HistoricalItem, ItemFinding, ReferenceData } from './types.js';
 import { INFO_ISSUE_CODES } from './types.js';
 import { loadReference } from './reference/load.js';
+import { JUDGMENT_DEFAULTS } from './model/defaults.js';
 import { policyPeriodAt } from './reference/lookup.js';
 import { importTrackers } from './import/tracker.js';
 import { attachCopy } from './import/copy.js';
@@ -57,7 +58,7 @@ export interface AuditConfig {
 }
 
 export const DEFAULT_CONFIG: Omit<AuditConfig, 'asOf'> = {
-  alpha: 0.05, minSupport: 30, folds: 5, l2: 1.0,
+  ...JUDGMENT_DEFAULTS,
   reviewerMinN: 15, reviewerZ: 2.58, suggestionMinN: 30,
   llm: { provider: 'none' },
 };

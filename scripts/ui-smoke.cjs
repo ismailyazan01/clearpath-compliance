@@ -1,6 +1,8 @@
 // Browser smoke test of the built review app (needs Playwright with Chromium installed).
 //   npm run build && npm run test:ui [-- <url>]
-// Drives the main flows as different people and fails on any broken step or console error.
+// Drives the main flows as different people, checks the card layout, the live pipeline across two
+// tabs, the probability model, the layout at narrow widths and the business clock late in the
+// evening, and fails on any broken step or console error.
 const { chromium } = require('playwright');
 const path = require('node:path');
 
@@ -10,13 +12,18 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
 
 (async () => {
   const browser = await chromium.launch();
-  const p = await browser.newPage({ viewport: { width: 1400, height: 950 } });
   const errors = [];
-  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  p.on('pageerror', (e) => errors.push(e.message));
-  p.on('dialog', (d) => d.accept());
+  const open = async (options = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 950 }, ...options });
+    const p = await ctx.newPage();
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('dialog', (d) => d.accept());
+    return p;
+  };
+  const p = await open();
   const as = async (userId, hash) => { await p.selectOption('#who', userId); if (hash) await p.evaluate((h) => { location.hash = h; }, hash); await p.waitForTimeout(150); };
-  const pill = () => p.$eval('.page-head .pill', (e) => e.textContent);
+  const status = () => p.$eval('.item-head .lozenge', (e) => e.textContent.toLowerCase());
 
   await p.goto(URL);
   await p.waitForSelector('h1');
@@ -31,60 +38,96 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
   await p.selectOption('label:has-text("Platform") select', 'Meta');
   await p.fill('input[type=url]', 'https://www.clearpath.example/spring');
   await p.fill('input[type=date]', '2027-06-15');
-  await p.fill('textarea.copy', "Consolidate your debt this spring.\nRates as low as 8.99% APR.\nYou're pre-approved!\nCheck your rate online.");
+  await p.fill('textarea.copy-input', "Consolidate your debt this spring.\nRates as low as 8.99% APR.\nYou're pre-approved!\nCheck your rate online.");
   await p.waitForTimeout(300);
-  const found = await p.$$eval('.finding.blocking .ttl', (x) => x.map((e) => e.textContent));
-  check(found.some((t) => t.startsWith('PL-01')) && found.some((t) => t.startsWith('PQ-01')) && found.some((t) => t.startsWith('PQ-03')), `pre-check finds PL-01, PQ-01, PQ-03 (${found.length} blocking)`);
+  const found = await p.$$eval('.finding.blocking .rule', (x) => x.map((e) => e.textContent));
+  check(['PL-01', 'PQ-01', 'PQ-03'].every((id) => found.includes(id)), `pre-check finds PL-01, PQ-01, PQ-03 (${found.length} blocking)`);
   check(await p.isDisabled('button:has-text("Submit for review")'), 'submit is blocked until findings are fixed or explained');
   for (let i = 0; i < 4; i++) { const b = await p.$('button:has-text("Insert approved text")'); if (!b) break; await b.click(); await p.waitForTimeout(150); }
-  const copy = await p.inputValue('textarea.copy');
-  await p.fill('textarea.copy', copy.replace("You're pre-approved!\n", '').replace('Rates as low as 8.99% APR.\n', ''));
+  const copy = await p.inputValue('textarea.copy-input');
+  await p.fill('textarea.copy-input', copy.replace("You're pre-approved!\n", '').replace('Rates as low as 8.99% APR.\n', ''));
   await p.waitForTimeout(300);
   check((await p.$$('.finding.blocking')).length === 0, 'all blocking findings fixed before submitting');
   await p.click('button:has-text("Submit for review")');
-  await p.waitForSelector('text=Requested by');
-  check((await pill()).includes('In queue'), 'submitted item is in the queue');
+  await p.waitForSelector('.item-head .lozenge');
+  check((await status()).includes('in queue'), 'submitted item is in the queue');
+
+  console.log('Items are columns: item on top, approval expiry at the bottom, scrolling sideways');
+  await as('u-mchen', '#/items');
+  const layout = await p.evaluate(() => {
+    const row = document.querySelector('.cards');
+    const cards = [...row.querySelectorAll('a.card')];
+    const labels = (c) => [...c.querySelectorAll('.card-field .label')].map((l) => l.textContent);
+    const visible = cards.filter((c) => c.getBoundingClientRect().right <= row.getBoundingClientRect().right);
+    const tops = (name) => visible.map((c) => [...c.querySelectorAll('.card-field')].find((f) => f.querySelector('.label').textContent === name).getBoundingClientRect().top);
+    return {
+      n: cards.length, scrolls: row.scrollWidth > row.clientWidth,
+      headFirst: cards.every((c) => c.firstElementChild.classList.contains('card-head')),
+      lastLabels: [...new Set(cards.map((c) => labels(c).at(-1)))],
+      expiryTops: [...new Set(tops('Approval expires').map(Math.round))],
+      statusTops: [...new Set(tops('Status').map(Math.round))],
+      side: cards.length > 1 && cards[1].getBoundingClientRect().left > cards[0].getBoundingClientRect().right - 1,
+    };
+  });
+  check(layout.n > 5 && layout.side && layout.headFirst, `cards sit side by side with the item on top (${layout.n} cards)`);
+  check(layout.lastLabels.length === 1 && layout.lastLabels[0] === 'Approval expires', `every card ends with Approval expires (${layout.lastLabels.join(', ')})`);
+  check(layout.expiryTops.length === 1 && layout.statusTops.length === 1, 'the same field lines up across the cards in a row');
+  check(layout.scrolls, 'the row scrolls left and right');
+  const before = await p.$eval('.cards', (e) => e.scrollLeft);
+  await p.click('.scroll-btn.next');
+  await p.waitForTimeout(600);
+  check(await p.$eval('.cards', (e) => e.scrollLeft) > before, 'the next button scrolls the row');
 
   console.log('Reviewer dismisses a blocking false positive; lead co-signs');
   await as('u-tbecker', '#/queue');
   await p.click('button:has-text("Everyone")');
+  const lanes = await p.$$eval('.lane', (ls) => ls.map((l) => [...l.querySelectorAll('a.card')].map((c) => [...c.querySelectorAll('.card-field .label')].map((x) => x.textContent).join('|'))));
+  check(lanes.length > 2 && new Set(lanes.flat()).size === 1, `the queue is swimlanes of cards that share their fields (${lanes.length} lanes)`);
+  const spotDue = await p.$$eval('.lane', (ls) => ls.filter((l) => l.querySelector('.lane-head')?.textContent?.includes('Spot checks')).flatMap((l) => [...l.querySelectorAll('a.card')].map((c) => [...c.querySelectorAll('.card-field')].find((f) => f.querySelector('.label').textContent === 'Due').querySelector('.value').textContent.trim())));
+  check(spotDue.length > 0 && spotDue.every((t) => t === '-'), `spot checks without a due date show a dash (${spotDue.join(', ')})`);
   await p.click('text=About-us page loan module');
+  check(await p.waitForSelector('text=Approval is blocked until:', { timeout: 3000 }).then(() => true, () => false), 'approval blockers are listed under a lead-in');
   await p.click('.finding.blocking button:has-text("Dismiss")');
   await p.fill('.finding.blocking input[type=text]', '"10 years" is company history, not a loan term.');
   await p.click('.finding.blocking button:has-text("Dismiss")');
-  for (const cb of await p.$$('label.check input[type=checkbox]')) if (!(await cb.isChecked())) { await cb.click(); await p.waitForTimeout(50); }
+  const boxes = await p.$$('.checklist input[type=checkbox]');
+  const widths = await p.$$eval('.checklist input[type=checkbox]', (x) => x.map((e) => e.getBoundingClientRect().width));
+  check(widths.length > 0 && widths.every((w) => w === 16), `checklist boxes keep their size when the label wraps (${[...new Set(widths)].join(', ')} px)`);
+  for (const cb of boxes) if (!(await cb.isChecked())) { await cb.click(); await p.waitForTimeout(50); }
   await p.click('button:has-text("Approve…")');
   await p.click('button:has-text("Approve and send for second approval")');
   await p.waitForTimeout(150);
-  check((await pill()).includes('Awaiting second approval'), 'approval with a dismissed blocking finding waits for a second approver');
+  check((await status()).includes('awaiting second approval'), 'approval with a dismissed blocking finding waits for a second approver');
   const itemHash = await p.evaluate(() => location.hash);
   await as('u-mchen', itemHash);
   await p.click('button:has-text("Give second approval")');
   await p.waitForTimeout(150);
-  check((await pill()).includes('Approved'), 'lead co-signs and the item is approved');
+  check((await status()).includes('approved'), 'lead co-signs and the item is approved');
   check(await p.isVisible('text=co-signed by Maria Chen'), 'decision record shows both approvers');
 
   console.log('Legal answers an escalation');
   await as('u-arivera', '#/queue');
-  await p.click('table.t tbody tr >> nth=0');
-  await p.fill('textarea[placeholder^="Your answer"]', 'Release and substantiation are on file. Cleared.');
+  await p.click('a.card >> nth=0');
+  await p.fill('label:has-text("Your answer") textarea', 'Release and substantiation are on file. Cleared.');
   await p.click('button:has-text("Cleared")');
   await p.waitForTimeout(150);
-  check((await pill()).includes('In review'), 'escalation answered; back in review');
+  check((await status()).includes('in review'), 'escalation answered; back in review');
 
   console.log('Template-only partner publishes an exact template match');
   await as('u-clane', '#/templates');
-  await p.click('.card:has-text("Personal loan prequalification listing") button:has-text("Use this template")');
-  await p.click('button:has-text("Submit")');
+  await p.click('tr:has-text("Personal loan prequalification listing") button:has-text("Use this template")');
+  await p.click('button:text-is("Submit")');
   await p.waitForTimeout(150);
-  check((await pill()).includes('Approved'), 'exact template match approved immediately');
+  check((await status()).includes('approved'), 'exact template match approved immediately');
 
   console.log('Lead previews and publishes a rate change');
   await as('u-mchen', '#/rules');
   await p.click('.tabs button:has-text("Rate sheets")');
+  const effective = await p.$$eval('main table tbody tr td:nth-child(2)', (x) => x.map((e) => e.textContent));
+  check(effective.length > 0 && effective.every((t) => /\b20\d\d\b/.test(t)), `rate sheet dates show their year (${effective[0]})`);
   await p.click('button:has-text("Preview impact")');
   await p.waitForTimeout(300);
-  const impact = await p.$eval('.notice', (e) => e.textContent);
+  const impact = await p.$eval('.impact', (e) => e.textContent);
   check(/\d+ approved items? \(\d+ live\)/.test(impact), `impact preview: ${impact.trim()}`);
   await p.click('button:has-text("Publish rate change")');
   await p.waitForTimeout(300);
@@ -96,6 +139,83 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
   await p.reload();
   await p.waitForSelector('h1');
   check(await p.evaluate(() => JSON.parse(localStorage.getItem('clearpath-review-demo/v1')).rateChanges.length === 1), 'state persists across reloads');
+
+  console.log('Live pipeline, updated from another tab');
+  await as('u-mchen', '#/pipeline');
+  await p.waitForSelector('button.stage');
+  const count = (name) => p.$eval(`button.stage:has(.name:text-is("${name}")) .n`, (e) => Number(e.textContent));
+  const queued = await count('In queue');
+  await p.click('button.stage:has(.name:text-is("In review"))');
+  const odds = await p.$$eval('.odds .chip b', (x) => x.map((e) => (/under 1/.test(e.textContent) ? 0.5 : Number(e.textContent.replace(/\D/g, '')))));
+  const total = odds.reduce((a, b) => a + b, 0);
+  check(odds.length >= 3 && total >= 97 && total <= 103, `a stage shows the chance of each next move, summing to about 100% (${odds.join(' + ')})`);
+  check(/P\(ends approved \| In review\) = \d+%/.test(await p.textContent('.odds')), 'and the chance an item there ends approved');
+  const other = await p.context().newPage();
+  other.on('dialog', (d) => d.accept());
+  other.on('pageerror', (e) => errors.push(e.message));
+  await other.goto(URL);
+  await other.selectOption('#who', 'u-jortiz');
+  await other.evaluate(() => { location.hash = '#/mine'; });
+  await other.click('section:has(.section-head h2:has-text("In review")) a.card:has(.lozenge:text-is("In queue")) >> nth=0');
+  await other.click('button:has-text("Withdraw")');
+  await p.waitForTimeout(1200);
+  check(await count('In queue') === queued - 1, `withdrawing in another tab moves the item out of the queue live (${queued} to ${await count('In queue')})`);
+  check(await p.isVisible('.feed li.fresh'), 'the move shows up in the feed as new');
+  await other.close();
+
+  console.log('Probability model');
+  await p.click('a:has-text("Probability model") >> nth=-1');
+  await p.waitForSelector('text=Checking the model');
+  const rows = () => p.$$eval('table.matrix:not(.plain) tbody tr', (x) => x.length);
+  check(await rows() === 7, 'the stage model has seven open states');
+  check(/^\d+%$/.test((await p.textContent('.stat .figure')).trim()), 'it estimates the chance a new item ends approved');
+  check(await p.isVisible('.check-card:has-text("Formula against simulation") .lozenge:text-is("Agrees")'), 'the formula agrees with a simulation');
+  await p.click('.seg button:has-text("By stage and round")');
+  await p.waitForTimeout(300);
+  check(await rows() === 11, 'the round model splits four stages into first and later rounds');
+
+  console.log('Layout at narrow widths');
+  await as('u-mchen', '#/queue');
+  await p.click('button:has-text("Everyone")');
+  for (const width of [1100, 900, 700, 390]) {
+    await p.setViewportSize({ width, height: 900 });
+    await p.waitForTimeout(150);
+    const fit = await p.evaluate(() => {
+      const side = document.querySelector('#sidebar').getBoundingClientRect();
+      const who = document.querySelector('#who');
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        sidebar: side.right > 0 && side.left >= 0,
+        menu: getComputedStyle(document.querySelector('.menu-button')).display !== 'none',
+        who: who.selectedOptions[0].textContent,
+      };
+    });
+    check(!fit.overflow, `at ${width}px nothing scrolls sideways`);
+    if (width > 900) check(fit.sidebar && !fit.menu, `at ${width}px the sidebar is open`);
+    else {
+      check(!fit.sidebar && fit.menu, `at ${width}px the sidebar folds into a menu`);
+      await p.click('.menu-button');
+      await p.waitForTimeout(300);
+      const links = await p.$$eval('#sidebar .nav-link', (x) => x.filter((a) => { const r = a.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth; }).length);
+      check(links >= 6, `the menu opens with every link in view (${links})`);
+      await p.click('#sidebar .nav-link:has-text("Queue")');
+      await p.waitForTimeout(300);
+      check(await p.evaluate(() => document.querySelector('#sidebar').getBoundingClientRect().right <= 0), 'choosing a link closes the menu');
+    }
+    if (width === 390) check(fit.who === 'Maria Chen', `"Acting as" shows the person's name in full (${fit.who})`);
+  }
+
+  console.log('Business clock late in the evening');
+  // 9:12 PM in Los Angeles on Dec 19 is 11:12 PM in Austin, and already Dec 20 in UTC.
+  const late = await open({ timezoneId: 'America/Los_Angeles' });
+  await late.clock.setFixedTime(new Date('2026-12-20T05:12:00Z'));
+  await late.goto(URL);
+  await late.selectOption('#who', 'u-jortiz');
+  await late.evaluate(() => { location.hash = '#/new'; });
+  await late.waitForSelector('text=Rules as of');
+  const asOf = await late.textContent('text=Rules as of');
+  check(asOf.trim() === 'Rules as of Dec 19', `"today" is the company's date, not UTC (${asOf.trim()})`);
+
   check(errors.length === 0, `no console errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
   await browser.close();
   console.log(failures ? `${failures} check(s) failed` : 'All checks passed');

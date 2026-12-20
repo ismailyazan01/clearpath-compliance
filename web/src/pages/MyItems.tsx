@@ -1,8 +1,10 @@
 import { useStore } from '../store';
 import { visibleItems } from '../../../src/review/workflow.js';
 import { href } from '../router';
-import { COLS, ItemTable, lastActivity } from '../components/ItemTable';
-import { Notice } from '../components/ui';
+import { CardRow, FIELDS, lastActivity } from '../components/ItemCards';
+import { StageStrip } from '../components/Pipeline';
+import { Note, PageHead, SectionHead } from '../components/ui';
+import { Icon } from '../components/icons';
 import { fmtDate } from '../lib/format';
 
 export function MyItems() {
@@ -14,35 +16,37 @@ export function MyItems() {
   const approved = mine.filter((i) => (i.status === 'approved' || i.status === 'approved_with_conditions') && !i.reReview);
   const closed = mine.filter((i) => ['rejected', 'withdrawn', 'retired'].includes(i.status));
   const partner = me.partnerId ? s.partners.find((p) => p.id === me.partnerId) : undefined;
-  const base = [COLS.item(s), COLS.status(), COLS.round()];
+  const base = [FIELDS.status(), FIELDS.round()];
+  const lede = me.role === 'affiliate_manager' ? 'Items you submitted and items from the partners you manage.'
+    : me.role === 'partner' ? `Items from ${partner?.name}. You see only your own content.` : 'Everything you have submitted for compliance review.';
   return (
-    <div className="stack" style={{ gap: 20 }}>
-      <div className="page-head">
-        <div>
-          <h1>My items</h1>
-          <p className="muted">{me.role === 'affiliate_manager' ? 'Items you submitted and items from the partners you manage.' : me.role === 'partner' ? `Items from ${partner?.name}. You can only see your own content.` : 'Everything you have submitted for compliance review.'}</p>
-        </div>
-        <div className="row">
-          {me.role !== 'requester' && <a className="btn" href={href('/templates')}>Start from a template</a>}
-          {partner?.tier !== 3 && <a className="btn primary" href={href('/new')}>New submission</a>}
-        </div>
+    <div className="stack sections">
+      <div className="stack">
+        <PageHead title="My items" lede={lede}>
+          {me.role !== 'requester' && <a className="button" href={href('/templates')}><Icon.Copy />Start from a template</a>}
+          {partner?.tier !== 3 && <a className="button primary" href={href('/new')}><Icon.Plus />New submission</a>}
+        </PageHead>
+        {partner?.tier === 3 && <Note>{partner.name} is a template-only partner. You can publish exact copies of approved templates, which are approved at once. Anything custom goes through your affiliate manager.</Note>}
+        <StageStrip items={mine} stages={['draft', 'queue', 'review', 'changes', 'approved', 'live']} />
       </div>
-      {partner?.tier === 3 && <Notice>{partner.name} is a template-only partner: you can publish exact copies of approved templates, which are approved instantly. Anything custom goes through your affiliate manager.</Notice>}
-      <section className="card">
-        <div className="card-head"><h2>Needs your action <span className="faint">({action.length})</span></h2></div>
-        <ItemTable items={action} cols={[...base, { head: 'What to do', cell: (it) => <span className="small">{it.status === 'draft' ? 'Finish and submit the draft' : it.reReview ? <span className="tone-warning">Update before {fmtDate(it.reReview.dueBy)}: rates change</span> : 'Revise and resubmit'}</span> }, COLS.updated(s)]} empty="Nothing needs you right now." />
+      <section>
+        <SectionHead title="Needs your action" count={action.length} />
+        <CardRow s={s} label="Needs your action" items={action} empty="Nothing needs you right now" fields={[...base, FIELDS.text('What to do', (it) => (
+          it.status === 'draft' ? 'Finish and submit the draft'
+            : it.reReview ? <span className="warn">Update by {fmtDate(it.reReview.dueBy)}: rates change</span> : 'Revise and resubmit'
+        )), FIELDS.updated(s)]} />
       </section>
-      <section className="card">
-        <div className="card-head"><h2>In review <span className="faint">({review.length})</span></h2></div>
-        <ItemTable items={review} cols={[...base, COLS.assignee(s), { head: 'Decision due', cell: (it) => <span className="small nowrap">{fmtDate(it.status === 'escalated' ? it.escalations.at(-1)?.dueBy : it.dueBy, true)}</span> }, COLS.updated(s)]} empty="Nothing in review." />
+      <section>
+        <SectionHead title="In review" count={review.length} />
+        <CardRow s={s} label="In review" items={review} empty="Nothing in review" fields={[...base, FIELDS.assignee(s), FIELDS.date('Decision due', (it) => (it.status === 'escalated' ? it.escalations.at(-1)?.dueBy : it.dueBy)), FIELDS.updated(s)]} />
       </section>
-      <section className="card">
-        <div className="card-head"><h2>Approved <span className="faint">({approved.length})</span></h2></div>
-        <ItemTable items={approved.slice(0, 40)} cols={[...base, { head: 'Live', cell: (it) => <span className="small">{it.launchedAt ? `Since ${fmtDate(it.launchedAt)}` : <span className="tone-warning">Not marked live</span>}</span> }, COLS.expires()]} empty="No approved items yet." />
+      <section>
+        <SectionHead title="Approved" count={approved.length} />
+        <CardRow s={s} label="Approved" items={approved} step={40} empty="No approved items yet" fields={[...base, FIELDS.live(), FIELDS.expires()]} />
       </section>
-      <section className="card">
-        <div className="card-head"><h2>Closed <span className="faint">({closed.length})</span></h2></div>
-        <ItemTable items={closed} cols={[...base, COLS.updated(s)]} empty="Nothing closed." />
+      <section>
+        <SectionHead title="Closed" count={closed.length} />
+        <CardRow s={s} label="Closed" items={closed} empty="Nothing closed" fields={[...base, FIELDS.updated(s)]} />
       </section>
     </div>
   );

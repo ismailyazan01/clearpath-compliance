@@ -16,7 +16,7 @@ import {
 } from './model.js';
 import { rateChangeImpact, type RateChangeInput } from './impact.js';
 import { blocking, humanChecks, intakeIssues, needsHuman, precheck, type Draft, type HumanCheckDef } from './precheck.js';
-import { addBusinessDays, addMonths, isoDate } from './time.js';
+import { addBusinessDays, addMonths, businessDate, isTimeZone } from './time.js';
 import { renderTemplate, templateFieldProblems } from './rules.js';
 import { autoAssign } from './routing.js';
 
@@ -25,7 +25,8 @@ export class WorkflowError extends Error {}
 export interface Ctx { ref: ReferenceData; human: HumanCheckDef[]; now: string }
 
 export const SYSTEM = 'system';
-const today = (ctx: Ctx) => isoDate(ctx.now);
+/** Today's business date: the date in the company's time zone, not UTC and not the viewer's. */
+export const businessToday = (s: ReviewState, ctx: Ctx) => businessDate(ctx.now, s.settings.timeZone);
 const fail = (msg: string): never => { throw new WorkflowError(msg); };
 
 export function userById(s: ReviewState, id: string): User {
@@ -145,7 +146,7 @@ function fieldsFrom(d: Draft) {
 }
 
 function newItem(s: ReviewState, ctx: Ctx, u: User, input: SubmitInput): Submission {
-  const year = today(ctx).slice(0, 4);
+  const year = businessToday(s, ctx).slice(0, 4);
   const id = `CP-${year}-${String(++s.counters.item).padStart(4, '0')}`;
   const requesterId = input.requesterId ?? u.id;
   return {
@@ -192,7 +193,7 @@ export function submit(s: ReviewState, ctx: Ctx, actorId: string, input: SubmitI
     s.items.push(it);
   }
 
-  const pc = precheck(d, ctx.ref, today(ctx));
+  const pc = precheck(d, ctx.ref, businessToday(s, ctx));
   const responses: Version['responses'] = {};
   for (const f of blocking(pc)) {
     const note = input.responses?.[f.key]?.trim();
@@ -236,8 +237,8 @@ export function submit(s: ReviewState, ctx: Ctx, actorId: string, input: SubmitI
   if (template && clean && s.settings.autoApproveTemplateMatches) {
     const rec: DecisionRecord = {
       outcome: 'approved', version: v.n, contentHash, by: SYSTEM, at: ctx.now, basis: 'template_match', templateId: template.id,
-      expiresOn: addMonths(today(ctx), s.settings.approvalValidityMonths), referenceVersion: pc.referenceVersion, referenceSha: pc.referenceSha,
-      note: `Exact match to template ${template.id}, approved by ${userById(s, template.approvedBy).name} on ${isoDate(template.approvedAt)}.`,
+      expiresOn: addMonths(businessToday(s, ctx), s.settings.approvalValidityMonths), referenceVersion: pc.referenceVersion, referenceSha: pc.referenceSha,
+      note: `Exact match to template ${template.id}, approved by ${userById(s, template.approvedBy).name} on ${businessDate(template.approvedAt, s.settings.timeZone)}.`,
     };
     it.decisions.push(rec);
     it.status = 'approved';
@@ -251,7 +252,7 @@ export function submit(s: ReviewState, ctx: Ctx, actorId: string, input: SubmitI
 
   it.status = 'submitted';
   it.roundStartedAt = ctx.now;
-  it.dueBy = addBusinessDays(today(ctx), s.settings.slaBusinessDaysPerRound);
+  it.dueBy = addBusinessDays(businessToday(s, ctx), s.settings.slaBusinessDaysPerRound);
   if (!it.assigneeId) {
     it.assigneeId = autoAssign(s, it.product);
     if (it.assigneeId) event(s, ctx, SYSTEM, 'assigned', `Assigned to ${userById(s, it.assigneeId).name} (product expertise, lowest open load)`, it.id);
@@ -413,8 +414,8 @@ export function approve(s: ReviewState, ctx: Ctx, actorId: string, itemId: strin
   if (blockers.length) fail(`Can't approve yet: ${blockers.join(' ')}`);
   const v = latest(it)!;
   const conditions = opts.conditions?.trim();
-  const expiresOn = opts.expiresOn ?? addMonths(today(ctx), s.settings.approvalValidityMonths);
-  if (expiresOn <= today(ctx)) fail('Expiry must be in the future.');
+  const expiresOn = opts.expiresOn ?? addMonths(businessToday(s, ctx), s.settings.approvalValidityMonths);
+  if (expiresOn <= businessToday(s, ctx)) fail('Expiry must be in the future.');
   const rec: DecisionRecord = {
     outcome: conditions ? 'approved_with_conditions' : 'approved', version: v.n, contentHash: v.contentHash, by: u.id, at: ctx.now,
     conditions: conditions || undefined, expiresOn, referenceVersion: v.precheck.referenceVersion, referenceSha: v.precheck.referenceSha, basis: 'review',
@@ -511,7 +512,7 @@ export function escalate(s: ReviewState, ctx: Ctx, actorId: string, itemId: stri
   requireReviewable(it);
   if (!question.trim()) fail('Write the question for the escalation.');
   startIfQueued(s, ctx, u, it);
-  const e: Escalation = { to, question: question.trim(), requestedBy: u.id, requestedAt: ctx.now, dueBy: addBusinessDays(today(ctx), s.settings.escalationBusinessDays) };
+  const e: Escalation = { to, question: question.trim(), requestedBy: u.id, requestedAt: ctx.now, dueBy: addBusinessDays(businessToday(s, ctx), s.settings.escalationBusinessDays) };
   it.escalations.push(e);
   it.status = 'escalated';
   event(s, ctx, u.id, 'escalated', `Escalated to ${to === 'legal' ? 'legal' : 'fair lending'} (due ${e.dueBy}): ${e.question}`, it.id);
@@ -561,7 +562,7 @@ export function isExpired(it: Submission, day: string): boolean {
 export function publishRateChange(s: ReviewState, ctx: Ctx, actorId: string, input: RateChangeInput): RateSheetChange {
   const u = requireCompliance(s, actorId);
   if (u.role !== 'lead') fail('Only a compliance lead can publish rate sheet changes.');
-  const impact = rateChangeImpact(s, ctx.ref, input, today(ctx));
+  const impact = rateChangeImpact(s, ctx.ref, input, businessToday(s, ctx));
   if (impact.problems.length) fail(impact.problems.join(' '));
   const change: RateSheetChange = {
     id: `RS-${input.product.replace('_', '-').toUpperCase()}-${input.effectiveFrom}`, ...input,
@@ -595,6 +596,7 @@ export function updateSettings(s: ReviewState, ctx: Ctx, actorId: string, patch:
   if (!(next.slaBusinessDaysPerRound >= 1 && next.slaBusinessDaysPerRound <= 15)) fail('SLA must be 1-15 business days.');
   if (!(next.spotCheckRate >= 0 && next.spotCheckRate <= 1)) fail('Spot-check rate must be between 0% and 100%.');
   if (!(next.advisoryCap >= 1 && next.advisoryCap <= 10)) fail('Advisory cap must be 1-10.');
+  if (!isTimeZone(next.timeZone)) fail(`Unknown time zone "${next.timeZone}". Use an IANA name such as America/Chicago.`);
   const changed = Object.keys(patch).filter((k) => JSON.stringify(patch[k as keyof typeof patch]) !== JSON.stringify(s.settings[k as keyof typeof s.settings]));
   if (!changed.length) return;
   s.settings = next;

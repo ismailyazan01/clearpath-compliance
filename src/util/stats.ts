@@ -37,3 +37,68 @@ export function round(x: number, digits = 4): number {
   const f = 10 ** digits;
   return Math.round(x * f) / f;
 }
+
+/** Standard normal CDF (Abramowitz and Stegun 26.2.17; absolute error below 7.5e-8). */
+export function normalCdf(x: number): number {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989422804014327 * Math.exp((-x * x) / 2);
+  const tail = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return x >= 0 ? 1 - tail : tail;
+}
+
+/** The q-quantile (0 to 1) of values sorted ascending, interpolating linearly between ranks. */
+export function quantile(sorted: number[], q: number): number {
+  if (sorted.length === 0) return NaN;
+  const h = (sorted.length - 1) * q;
+  const lo = Math.floor(h);
+  return lo + 1 < sorted.length ? sorted[lo] + (h - lo) * (sorted[lo + 1] - sorted[lo]) : sorted[lo];
+}
+
+/** A source of uniform numbers in [0, 1), such as the seeded Rng. */
+export interface Uniform { next(): number }
+
+/** A standard normal deviate (Box-Muller). */
+export function sampleNormal(rng: Uniform): number {
+  const u = 1 - rng.next();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng.next());
+}
+
+/** A Gamma(shape, 1) deviate: Marsaglia and Tsang, with the U^(1/shape) boost for shape below 1. */
+export function sampleGamma(rng: Uniform, shape: number): number {
+  if (shape < 1) return sampleGamma(rng, shape + 1) * Math.pow(1 - rng.next(), 1 / shape);
+  const d = shape - 1 / 3;
+  const c = 1 / Math.sqrt(9 * d);
+  for (;;) {
+    let x: number, v: number;
+    do { x = sampleNormal(rng); v = 1 + c * x; } while (v <= 0);
+    v = v * v * v;
+    const u = 1 - rng.next();
+    if (u < 1 - 0.0331 * x ** 4 || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+  }
+}
+
+/** A Dirichlet(alpha) deviate: independent gammas, normalized. */
+export function sampleDirichlet(rng: Uniform, alpha: number[]): number[] {
+  const g = alpha.map((a) => sampleGamma(rng, a));
+  const total = g.reduce((a, b) => a + b, 0);
+  return total > 0 ? g.map((x) => x / total) : alpha.map(() => 1 / alpha.length);
+}
+
+/** The central range of a Binomial(n, p) count holding at least `level` of its probability. */
+export function binomialRange(n: number, p: number, level = 0.95): [number, number] {
+  if (p <= 0) return [0, 0];
+  if (p >= 1) return [n, n];
+  const log = [n * Math.log(1 - p)];
+  for (let k = 0; k < n; k++) log.push(log[k] + Math.log((n - k) / (k + 1)) + Math.log(p / (1 - p)));
+  const top = Math.max(...log);
+  const w = log.map((x) => Math.exp(x - top));
+  const total = w.reduce((a, b) => a + b, 0);
+  const tail = (1 - level) / 2;
+  let acc = 0, lo = -1, hi = n;
+  for (let k = 0; k <= n; k++) {
+    acc += w[k] / total;
+    if (lo < 0 && acc >= tail) lo = k;
+    if (acc >= 1 - tail) { hi = k; break; }
+  }
+  return [Math.max(0, lo), hi];
+}

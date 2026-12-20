@@ -253,6 +253,8 @@ export interface Settings {
   advisoryCap: number;
   /** Exact matches to an approved template are approved automatically (with spot checks). */
   autoApproveTemplateMatches: boolean;
+  /** IANA time zone that business dates are counted in: "today", SLA due dates, rules in effect. */
+  timeZone: string;
 }
 
 export interface ReviewState {
@@ -286,6 +288,8 @@ export const DEFAULT_SETTINGS: Settings = {
   spotCheckRate: 0.1,
   advisoryCap: 3,
   autoApproveTemplateMatches: true,
+  // ClearPath is headquartered in Austin, Texas.
+  timeZone: 'America/Chicago',
 };
 
 export const PRODUCT_LABEL: Record<Product, string> = {

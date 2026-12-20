@@ -53,6 +53,7 @@ Both use the same deterministic rules engine and the same rules-as-data files in
 | An audit takes a week in Outlook | **One-click evidence pack** per item, plus a tracker export in the old spreadsheet's columns. |
 | Affiliate volume with the least structure | **Partner portal and templates.** Partners see only their own items. The long tail uses approved templates: an exact match is approved instantly and 10% are spot-checked. |
 | No data on what slows the team down | **Dashboard.** Throughput, time to decision, rounds, first-round approval, SLA, backlog, workload, partner quality, and how often each rule is dismissed. |
+| Nobody can see where work piles up | **Live pipeline.** Every stage with its count, and the moves between them, replayed from the audit log and updated as people act. A probability model gives the chance of each next move, where items end up and how long it takes, with intervals. |
 
 ---
 
@@ -112,6 +113,12 @@ time.
    - Open **Rate check reminder email #4** for a v2 diff, with the earlier dismissal carried over.
 3. **Maria Chen (compliance lead).**
    - Co-sign the approval.
+   - Open the *Pipeline*.
+     Each stage shows its count, and each line is sized by the moves between two stages, with dots that run as people act, in this tab or another.
+     Select a stage to list its items with the chance of each next move, or press *Replay* to watch the period play back.
+   - Open *Probability model*.
+     It is a Markov chain over the stages, fitted to the audit log with Bayesian intervals.
+     Its own check shows that resubmissions behave differently from first submissions, so a second version also tracks the review round.
    - Open the *Dashboard*. *Rule performance* flags PL-02 as "review this rule" because reviewers
      dismiss it most of the time. *Missed by automation* shows a phrasing the rules don't catch
      ("Your loan is a sure thing"), which reviewers had to add by hand.
@@ -134,7 +141,9 @@ These follow the constraints set before building.
     matched. The same input always gives the same result.
   - Every pre-check and approval records the rules version and its hash.
 - **No data leaves.**
-  - No cloud model, and no model at all in the review product.
+  - No cloud model, and no model in any decision.
+    The pipeline's probability model only describes how items have moved.
+    Nothing in the workflow reads it, and it isn't shown on an item someone is deciding.
   - In the demo everything runs in the browser. In production it runs inside ClearPath's own
     infrastructure.
 - **Nothing approves an item but a person.**
@@ -195,6 +204,9 @@ The policy lives in `src/review/workflow.ts` and is covered by tests.
   The design assumes hundreds to a few thousand items a month in production.
 - **SLA and expiry.** 3 business days per review round (holidays not modeled); approvals valid
   for 6 months. Both are configurable.
+- **One business clock.** "Today", SLA due dates and the rules in effect are counted in the company's time zone, America/Chicago for the Austin office.
+  Times are shown on that clock too, so a reviewer working late on the West Coast sees the same date as the team.
+  A compliance lead can change the zone in *Rules → Settings*.
 - **Affiliate tiers.**
   - Tier 1 submits directly.
   - Tier 2 submits through its affiliate manager.
@@ -243,8 +255,8 @@ Requires Node 20 or later.
 ```bash
 npm install
 npm run dev          # review app at http://localhost:5173
-npm run build        # dist/index.html: one self-contained file (~450 KB)
-npm test             # 75 tests: review workflow, pre-check, seed, exports, and the audit pipeline
+npm run build        # dist/index.html: one self-contained file (~540 KB)
+npm test             # 98 tests: review workflow, pre-check, seed, exports, pipeline, probability model, and the audit
 npm run typecheck    # strict TypeScript for the engine, the audit and the web app
 npm run test:ui      # browser smoke test of dist/ (needs Playwright with Chromium)
 ```
@@ -269,8 +281,10 @@ GitHub Pages (enable Pages with "GitHub Actions" as the source in the repository
 | `src/review/routing.ts` | Lanes, auto-assignment, queue order, launch risk |
 | `src/review/impact.ts`, `rules.ts` | Rate-change impact; rules with published rate changes; templates |
 | `src/review/metrics.ts` | Dashboard metrics, rule performance, missed-by-automation, team norms |
+| `src/review/pipeline.ts` | Stages and the moves between them, replayed from the audit log; weekly stage snapshots |
+| `src/review/probability.ts` | The probability model: Markov chain by stage or by stage and round, Dirichlet posterior, outcome chances, time to a decision, and its checks |
 | `src/review/export.ts` | Tracker CSV (audit-compatible) and evidence packs |
 | `src/review/demo/` | Synthetic copy composer and the deterministic simulation behind the demo data |
-| `web/` | React app (Vite). `store.ts` runs workflow actions on the state; `pages/` has one file per screen |
-| `test/review/` | Workflow guards, pre-check and copy composer, seed invariants, rate change, export round trip |
+| `web/` | React app (Vite). `store.ts` runs workflow actions on the state and keeps tabs in step; `pages/` has one file per screen |
+| `test/review/` | Workflow guards, pre-check and copy composer, seed invariants, rate change, export round trip, pipeline replay, probability model |
 | `src/cli.ts`, `src/import/`, `src/model/`, `src/analysis/`, `src/report/` | The historical audit: [docs/AUDIT.md](docs/AUDIT.md) |

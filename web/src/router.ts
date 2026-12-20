@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { User } from '../../src/review/model.js';
 
 export function useRoute(): string[] {
   const [hash, setHash] = useState(() => window.location.hash);
@@ -16,3 +17,10 @@ export function query(): URLSearchParams {
 
 export const go = (path: string) => { window.location.hash = path; };
 export const href = (path: string) => `#${path}`;
+
+/** Each person's start page. */
+export function home(me?: User): string {
+  if (!me) return '/start';
+  if (me.role === 'lead' || me.role === 'reviewer' || me.role === 'legal') return '/queue';
+  return '/mine';
+}

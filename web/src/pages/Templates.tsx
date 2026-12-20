@@ -4,11 +4,12 @@ import { CHANNEL_LABEL, OFFER_LABEL, PRODUCT_LABEL } from '../../../src/review/m
 import { precheck } from '../../../src/review/precheck.js';
 import { renderTemplate, templateFieldProblems } from '../../../src/review/rules.js';
 import { submit, userById } from '../../../src/review/workflow.js';
+import { addBusinessDays } from '../../../src/review/time.js';
 import { act, currentRef, useStore } from '../store';
 import { go } from '../router';
-import { addBusinessDays } from '../../../src/review/time.js';
 import { fmtDate, pct, todayIso } from '../lib/format';
-import { ErrorText, Notice } from '../components/ui';
+import { ErrorText, Lozenge, Note, PageHead, Person } from '../components/ui';
+import { FixedTable } from '../components/Table';
 
 export function Templates() {
   const { s, me } = useStore();
@@ -17,25 +18,24 @@ export function Templates() {
   const partnerUser = me.role === 'partner' ? s.partners.find((p) => p.id === me.partnerId) : undefined;
   const t = s.templates.find((x) => x.id === pick);
   return (
-    <div className="stack" style={{ gap: 16 }}>
-      <div className="page-head">
-        <div>
-          <h1>Approved templates</h1>
-          <p className="muted">Copy that compliance has already approved. Fill in the partner fields only; an exact match is approved immediately under the template's approval, and {pct(s.settings.spotCheckRate)} are picked at random for a compliance spot check.</p>
-        </div>
+    <div className="stack loose">
+      <PageHead title="Approved templates" lede={`Copy compliance has already approved. Fill in the partner fields only. An exact match is approved at once under the template's approval, and ${pct(s.settings.spotCheckRate)} are picked at random for a compliance spot check.`} />
+      {me.role === 'requester' && <Note>Templates are for affiliate partners. Internal teams submit custom copy.</Note>}
+      <div className="panel">
+      <FixedTable widths={[undefined, 260, 220, 170]}>
+          <thead><tr><th>Template</th><th>For</th><th>Approved</th><th /></tr></thead>
+          <tbody>
+            {s.templates.map((x) => (
+              <tr key={x.id}>
+                <td><div><span className="item-id">{x.id}</span>{x.name}</div>{x.status === 'stale' && <div className="small warn" style={{ marginTop: 4 }}><Lozenge tone="moved">Out of date</Lozenge> {x.staleReason}. Compliance must approve it again before use.</div>}</td>
+                <td className="muted">{PRODUCT_LABEL[x.product]}, {OFFER_LABEL[x.offerType]}, {CHANNEL_LABEL[x.channel]}</td>
+                <td><Person user={userById(s, x.approvedBy)} /><div className="small faint" style={{ marginLeft: 26 }}>{fmtDate(x.approvedAt, { year: true })}</div></td>
+                <td className="right">{pick === x.id ? <Lozenge tone="inprogress">Selected</Lozenge> : <button disabled={x.status !== 'active' || me.role === 'requester'} onClick={() => setPick(x.id)}>Use this template</button>}</td>
+              </tr>
+            ))}
+          </tbody>
+      </FixedTable>
       </div>
-      <div className="grid thirds">
-        {s.templates.map((x) => (
-          <div key={x.id} className="card pad stack tight">
-            <div className="row between"><b>{x.name}</b>{x.status === 'active' ? <span className="pill good">✓ Active</span> : <span className="pill neutral">Out of date</span>}</div>
-            <div className="small muted">{PRODUCT_LABEL[x.product]} · {OFFER_LABEL[x.offerType]} · {CHANNEL_LABEL[x.channel]} · {x.id}</div>
-            <div className="small">Approved by {userById(s, x.approvedBy).name} on {fmtDate(x.approvedAt)}</div>
-            {x.status === 'stale' && <div className="small tone-warning">{x.staleReason}: compliance must re-approve it before use.</div>}
-            <div><button className="sm" disabled={x.status !== 'active' || me.role === 'requester'} onClick={() => setPick(x.id)}>Use this template</button></div>
-          </div>
-        ))}
-      </div>
-      {me.role === 'requester' && <Notice>Templates are for affiliate partners. Internal teams submit custom copy.</Notice>}
       {t && <UseTemplate key={t.id} t={t} partnerId={partnerUser?.id} />}
     </div>
   );
@@ -62,9 +62,9 @@ function UseTemplate({ t, partnerId: fixedPartner }: { t: Template; partnerId?: 
     if (!r.ok) setError(r.error); else go(`/item/${r.value.id}`);
   }
   return (
-    <div className="card pad stack">
-      <h2>{t.name}</h2>
-      <div className="fields">
+    <section className="panel stack" style={{ maxWidth: 880 }}>
+      <h2>Use {t.name}</h2>
+      <div className="fields" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
         <label className="field"><span>Partner</span>
           <select value={partnerId} onChange={(e) => { setPartnerId(e.target.value); const p = s.partners.find((x) => x.id === e.target.value); if (p) setUrl(`https://${p.domain}/go/clearpath`); }} disabled={!!fixedPartner}>
             {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -73,17 +73,15 @@ function UseTemplate({ t, partnerId: fixedPartner }: { t: Template; partnerId?: 
         <label className="field"><span>Tracking link</span><input type="url" value={url} onChange={(e) => setUrl(e.target.value)} /></label>
         <label className="field"><span>Target launch</span><input type="date" value={launch} onChange={(e) => setLaunch(e.target.value)} /></label>
       </div>
-      <div>
-        <h3>Copy that will be published</h3>
-        <div className="copybox">{copy}</div>
-        <p className="small faint" style={{ marginTop: 6 }}>The text can't be edited here. Need a change? Submit it as a normal item so a reviewer can look at it.</p>
-      </div>
-      {problems.map((p) => <div key={p} className="small tone-critical">{p}</div>)}
+      <h3>Copy that will be published</h3>
+      <div className="copy">{copy}</div>
+      <p className="small faint">The text can't be edited here. To change it, submit a normal item so a reviewer can look at it.</p>
+      {problems.map((p) => <p key={p} className="bad">{p}</p>)}
       {clean
-        ? <Notice tone="good">Exact match to {t.id}, and it passes every check under today's rules. It will be approved as soon as you submit{fixedPartner ? '' : ` for ${partner?.name}`}.</Notice>
-        : pc.findings.length > 0 && <Notice tone="warning">Under today's rules this template has findings, so it will go to a reviewer instead of being approved automatically.</Notice>}
+        ? <Note tone="good">Exact match to {t.id}, and it passes every check under today's rules. It is approved as soon as you submit{fixedPartner ? '' : ` for ${partner?.name}`}.</Note>
+        : pc.findings.length > 0 && <Note tone="warn">Under today's rules this template has findings, so it goes to a reviewer instead of being approved automatically.</Note>}
       <ErrorText error={error} />
       <div><button className="primary" disabled={problems.length > 0 || !partnerId} onClick={doSubmit}>Submit</button></div>
-    </div>
+    </section>
   );
 }

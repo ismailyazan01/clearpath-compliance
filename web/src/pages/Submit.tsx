@@ -8,10 +8,10 @@ import { itemById, latest, saveDraft, submit } from '../../../src/review/workflo
 import { sha256Bytes } from '../../../src/util/sha256.js';
 import { act, currentRef, useStore } from '../store';
 import { HUMAN_CHECKS } from '../data';
-import { go, href, query } from '../router';
+import { go, home, href, query } from '../router';
 import { diffWords } from '../lib/diff';
 import { fmtDate, plural, todayIso } from '../lib/format';
-import { ErrorText, HighlightedCopy, Kind, Notice, Quote } from '../components/ui';
+import { ErrorText, Lozenge, MarkedCopy, Note, PageHead, Quote } from '../components/ui';
 
 const PRODUCTS: Product[] = ['personal_loan', 'credit_card', 'mortgage'];
 
@@ -44,7 +44,7 @@ export function Submit({ reviseId }: { reviseId?: string }) {
 
   if (!me) return null;
   if (partnerUser?.tier === 3) {
-    return <Notice>{partnerUser.name} is a template-only partner. <a href={href('/templates')}>Choose an approved template</a>.</Notice>;
+    return <Note>{partnerUser.name} is a template-only partner. <a href={href('/templates')}>Choose an approved template</a></Note>;
   }
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => {
     const n = { ...x, [k]: v };
@@ -59,6 +59,7 @@ export function Submit({ reviseId }: { reviseId?: string }) {
   const insert = (text: string) => set('copy', d.copy.trim() ? `${d.copy.replace(/\s+$/, '')}\n${text}` : text);
   const expected = expectedDecision(today, s.settings.slaBusinessDaysPerRound);
   const channelOptions = partnerUser || me.role === 'affiliate_manager' ? (['affiliate'] as Channel[]) : CHANNELS.filter((c) => c !== 'affiliate');
+  const field = (k: string, extra = '') => `field${extra}${missing.has(k) ? ' missing' : ''}`;
 
   async function addFiles(files: FileList | null) {
     if (!files) return;
@@ -87,162 +88,154 @@ export function Submit({ reviseId }: { reviseId?: string }) {
   const feedback = reviseId && source ? source.comments.filter((c) => !c.internal && c.version === prev?.n && c.authorId !== me.id) : [];
   const humans = humanChecks(HUMAN_CHECKS, d);
   const adv = advisory(pc);
+  const passed = pc.autoChecks.filter((a) => a.status === 'pass').length;
 
   return (
-    <div className="stack" style={{ gap: 16 }}>
-      <div className="page-head">
-        <div>
-          <h1>{reviseId ? `Revise ${source?.id}` : source?.status === 'draft' ? `Draft ${source.id}` : 'New submission'}</h1>
-          <p className="muted">The checks on the right run as you type, against the rules compliance uses today. Fix what you can before you submit.</p>
-        </div>
-      </div>
-      {feedback.length > 0 && (
-        <div className="card pad stack tight">
-          <h2>Feedback on version {prev?.n}</h2>
-          {feedback.map((c) => <div key={c.id} className="comment"><div className="body">{c.text}</div></div>)}
-        </div>
-      )}
-      {source?.reReview && <Notice tone="warning">{source.reReview.reason} Update the copy and resubmit before {fmtDate(source.reReview.dueBy)}.</Notice>}
-      <div className="grid two">
-        <div className="stack">
-          <div className="card pad">
-            <div className="fields">
-              <label className={`field full${missing.has('title') ? ' missing' : ''}`}><span>Title</span>
-                <input type="text" value={d.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Holiday debt consolidation carousel" />
-              </label>
-              <label className={`field${missing.has('product') ? ' missing' : ''}`}><span>Product</span>
-                <select value={d.product ?? ''} onChange={(e) => set('product', (e.target.value || undefined) as Product)}>
-                  <option value="">Choose…</option>
-                  {PRODUCTS.map((p) => <option key={p} value={p}>{PRODUCT_LABEL[p]}</option>)}
+    <div>
+      <PageHead title={reviseId ? `Revise ${source?.id}` : source?.status === 'draft' ? `Draft ${source.id}` : 'New submission'}
+        crumbs={[['ClearPath Review', href(home(me))], ...(source ? [[source.id, href(`/item/${source.id}`)] as [string, string]] : [])]}
+        lede="The pre-check runs as you type, against the rules compliance uses today. Fix what you can before you submit." />
+      <div className="split">
+        <div className="panel stack loose">
+          {feedback.length > 0 && (
+            <section className="stack">
+              <h2>Feedback on version {prev?.n}</h2>
+              {feedback.map((c) => <div key={c.id} className="reply">{c.text}</div>)}
+            </section>
+          )}
+          {source?.reReview && <Note tone="warn">{source.reReview.reason} Update the copy and resubmit by {fmtDate(source.reReview.dueBy)}.</Note>}
+          <div className="fields">
+            <label className={field('title', ' full')}><span>Title</span>
+              <input type="text" value={d.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Holiday debt consolidation carousel" />
+            </label>
+            <label className={field('product')}><span>Product</span>
+              <select value={d.product ?? ''} onChange={(e) => set('product', (e.target.value || undefined) as Product)}>
+                <option value="">Choose</option>
+                {PRODUCTS.map((p) => <option key={p} value={p}>{PRODUCT_LABEL[p]}</option>)}
+              </select>
+            </label>
+            <label className={field('offerType')}><span>Offer type <span className="hint">prequalification is "check your rate"</span></span>
+              <select value={d.offerType ?? ''} onChange={(e) => set('offerType', (e.target.value || undefined) as OfferType)} disabled={d.product === 'mortgage'}>
+                <option value="">Choose</option>
+                {(['product', 'prequalification'] as OfferType[]).map((o) => <option key={o} value={o}>{OFFER_LABEL[o]}</option>)}
+              </select>
+            </label>
+            <label className={field('channel')}><span>Channel</span>
+              <select value={d.channel ?? ''} onChange={(e) => set('channel', (e.target.value || undefined) as Channel)} disabled={channelOptions.length === 1}>
+                <option value="">Choose</option>
+                {channelOptions.map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}
+              </select>
+            </label>
+            {d.channel && PLATFORMS[d.channel] && (
+              <label className={field('platform')}><span>Platform</span>
+                <select value={d.platform ?? ''} onChange={(e) => set('platform', e.target.value || undefined)}>
+                  <option value="">Choose</option>
+                  {PLATFORMS[d.channel]!.map((p) => <option key={p}>{p}</option>)}
                 </select>
               </label>
-              <label className={`field${missing.has('offerType') ? ' missing' : ''}`}><span>Offer type <span className="hint">prequalification = “check your rate”</span></span>
-                <select value={d.offerType ?? ''} onChange={(e) => set('offerType', (e.target.value || undefined) as OfferType)} disabled={d.product === 'mortgage'}>
-                  <option value="">Choose…</option>
-                  {(['product', 'prequalification'] as OfferType[]).map((o) => <option key={o} value={o}>{OFFER_LABEL[o]}</option>)}
-                </select>
-              </label>
-              <label className={`field${missing.has('channel') ? ' missing' : ''}`}><span>Channel</span>
-                <select value={d.channel ?? ''} onChange={(e) => set('channel', (e.target.value || undefined) as Channel)} disabled={channelOptions.length === 1}>
-                  <option value="">Choose…</option>
-                  {channelOptions.map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}
-                </select>
-              </label>
-              {d.channel && PLATFORMS[d.channel] && (
-                <label className={`field${missing.has('platform') ? ' missing' : ''}`}><span>Platform</span>
-                  <select value={d.platform ?? ''} onChange={(e) => set('platform', e.target.value || undefined)}>
-                    <option value="">Choose…</option>
-                    {PLATFORMS[d.channel]!.map((p) => <option key={p}>{p}</option>)}
+            )}
+            {d.channel === 'affiliate' && (
+              <label className={field('partnerId')}><span>Affiliate partner</span>
+                {partnerUser ? <input type="text" value={partnerUser.name} disabled /> : (
+                  <select value={d.partnerId ?? ''} onChange={(e) => set('partnerId', e.target.value || undefined)}>
+                    <option value="">Choose</option>
+                    {managed.map((p) => <option key={p.id} value={p.id} disabled={p.tier === 3}>{p.name} (tier {p.tier}{p.tier === 3 ? ', templates only' : ''})</option>)}
                   </select>
-                </label>
-              )}
-              {d.channel === 'affiliate' && (
-                <label className={`field${missing.has('partnerId') ? ' missing' : ''}`}><span>Affiliate partner</span>
-                  {partnerUser ? <input type="text" value={partnerUser.name} disabled /> : (
-                    <select value={d.partnerId ?? ''} onChange={(e) => set('partnerId', e.target.value || undefined)}>
-                      <option value="">Choose…</option>
-                      {managed.map((p) => <option key={p.id} value={p.id} disabled={p.tier === 3}>{p.name} (tier {p.tier}{p.tier === 3 ? ': templates only' : ''})</option>)}
-                    </select>
-                  )}
-                </label>
-              )}
-              <label className={`field${missing.has('landingPageUrl') ? ' missing' : ''}`}><span>Landing page URL</span>
-                <input type="url" value={d.landingPageUrl ?? ''} onChange={(e) => set('landingPageUrl', e.target.value)} placeholder="https://" />
+                )}
               </label>
-              <label className={`field${missing.has('targetLaunch') ? ' missing' : ''}`}><span>Target launch</span>
-                <input type="date" value={d.targetLaunch ?? ''} min={today} onChange={(e) => set('targetLaunch', e.target.value || undefined)} />
-              </label>
-              <label className="field full"><span>What is it? <span className="hint">format, sizes, audience: anything the reviewer should know</span></span>
-                <input type="text" value={d.description ?? ''} onChange={(e) => set('description', e.target.value)} />
-              </label>
-              <label className={`field full${missing.has('copy') ? ' missing' : ''}`}><span>Ad text <span className="hint">everything the consumer sees or hears, including fine print, disclosures and on-screen text</span></span>
-                <textarea className="copy" value={d.copy} onChange={(e) => set('copy', e.target.value)} spellCheck />
-              </label>
-              <div className="full stack tight">
-                <span className="small" style={{ fontWeight: 550 }}>Creative files <span className="faint">(optional: approval attaches to the exact file)</span></span>
-                <input type="file" multiple onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
-                {assets.map((a, i) => (
-                  <div key={i} className="row small"><span>{a.name}</span><span className="faint">{(a.bytes / 1024).toFixed(0)} KB · SHA-256 {a.sha256.slice(0, 12)}…</span><button className="ghost sm" onClick={() => setAssets(assets.filter((_, j) => j !== i))}>Remove</button></div>
-                ))}
-                <span className="small faint">In this demo files stay in your browser: only the name, size and fingerprint are recorded.</span>
-              </div>
-              {reviseId && (
-                <label className="field full"><span>What did you change?</span>
-                  <input type="text" value={changeNote} onChange={(e) => setChangeNote(e.target.value)} placeholder="e.g. Added the full APR range; removed “pre-approved”" />
-                </label>
-              )}
+            )}
+            <label className={field('landingPageUrl')}><span>Landing page URL</span>
+              <input type="url" value={d.landingPageUrl ?? ''} onChange={(e) => set('landingPageUrl', e.target.value)} placeholder="https://" />
+            </label>
+            <label className={field('targetLaunch')}><span>Target launch</span>
+              <input type="date" value={d.targetLaunch ?? ''} min={today} onChange={(e) => set('targetLaunch', e.target.value || undefined)} />
+            </label>
+            <label className="field full"><span>What is it? <span className="hint">format, sizes, audience, anything the reviewer should know</span></span>
+              <input type="text" value={d.description ?? ''} onChange={(e) => set('description', e.target.value)} />
+            </label>
+            <label className={field('copy', ' full')}><span>Ad text <span className="hint">everything the consumer sees or hears, including fine print and on-screen text</span></span>
+              <textarea className="copy-input" value={d.copy} onChange={(e) => set('copy', e.target.value)} spellCheck />
+            </label>
+            <div className="field full">
+              <span>Creative files <span className="hint">optional; the approval attaches to the exact file</span></span>
+              <input type="file" multiple aria-label="Creative files" onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
+              {assets.map((a, i) => (
+                <div key={i} className="row"><span>{a.name}</span><span className="faint">{(a.bytes / 1024).toFixed(0)} KB, SHA-256 <span className="mono">{a.sha256.slice(0, 12)}</span></span><button className="link" onClick={() => setAssets(assets.filter((_, j) => j !== i))}>Remove</button></div>
+              ))}
+              <span className="small faint">In this demo files stay in your browser. Only the name, size and fingerprint are recorded.</span>
             </div>
+            {reviseId && (
+              <label className="field full"><span>What did you change?</span>
+                <input type="text" value={changeNote} onChange={(e) => setChangeNote(e.target.value)} placeholder='e.g. Added the full APR range and removed "pre-approved"' />
+              </label>
+            )}
           </div>
           {d.copy.trim() && (
-            <div className="card pad">
-              <h3>Preview with findings</h3>
-              <HighlightedCopy copy={deferred.copy} findings={pc.findings} />
+            <section className="stack">
+              <h2>Preview with findings</h2>
+              <MarkedCopy copy={deferred.copy} findings={pc.findings} />
               {prev && prev.copy !== d.copy && (
-                <details style={{ marginTop: 10 }} open>
+                <details open>
                   <summary>Changes since version {prev.n}</summary>
-                  <div className="copybox diff">{diffWords(prev.copy, d.copy).map((x, i) => x.t === 'same' ? x.s : <span key={i} className={x.t}>{x.s}</span>)}</div>
+                  <div className="copy">{diffWords(prev.copy, d.copy).map((x, i) => x.t === 'same' ? x.s : x.t === 'add' ? <ins key={i}>{x.s}</ins> : <del key={i}>{x.s}</del>)}</div>
                 </details>
               )}
-            </div>
+            </section>
           )}
         </div>
 
-        <div className="stack sticky-side">
-          <div className="card pad stack">
-            <div className="row between">
-              <h2 style={{ margin: 0 }}>Pre-check</h2>
-              <span className="small faint" title={pc.referenceVersion}>Rules as of {fmtDate(today)}</span>
-            </div>
+        <aside className="panel stack loose" aria-label="Pre-check">
+          <section className="stack">
+            <div className="section-head"><h2>Pre-check</h2><span className="muted" title={pc.referenceVersion}>Rules as of {fmtDate(today)}</span></div>
             {pc.intake.length > 0 && (
-              <div className="stack tight">
-                <span className="kind blocking">Missing details</span>
-                {pc.intake.map((i) => <div key={i.field} className="small">· {i.message}</div>)}
+              <div className="finding blocking">
+                <div className="kind"><Lozenge tone="removed">Missing details</Lozenge></div>
+                <ul>{pc.intake.map((i) => <li key={i.field}>{i.message}</li>)}</ul>
               </div>
             )}
             {pc.intake.length === 0 && pc.findings.length === 0 && d.copy.trim() && (
-              <Notice tone="good">No automated findings. A reviewer still checks the overall impression, how disclosures are displayed, and fair lending. This item goes to the fast lane.</Notice>
+              <Note tone="good">No automated findings. A reviewer still checks the overall impression, how disclosures are displayed, and fair lending. This item goes to the fast lane.</Note>
             )}
             {blockers.map((f) => (
               <div key={f.key} className="finding blocking">
-                <Kind kind="blocking" />
-                <div className="ttl">{f.criterionId} · {f.title}</div>
+                <div className="kind"><Lozenge tone="removed">Blocking</Lozenge><span className="rule">{f.criterionId}</span></div>
+                <div className="title">{f.title}</div>
                 {f.evidence.slice(0, 2).map((e, i) => <Quote key={i} text={e.quote} />)}
-                {!f.evidence.length && <div className="small muted">{f.message}</div>}
-                <div className="fix">{f.fix}</div>
-                {f.insert && <div className="acts"><button className="sm" onClick={() => insert(f.insert!)}>Insert approved text</button><span className="small faint">“{f.insert.length > 70 ? `${f.insert.slice(0, 70)}…` : f.insert}”</span></div>}
-                <div className="acts">
-                  {explain[f.key] === undefined
-                    ? <button className="ghost sm" onClick={() => setExplain({ ...explain, [f.key]: '' })}>I think this is wrong: explain instead</button>
-                    : <textarea placeholder="Why this is fine as written (the reviewer will see this)" value={explain[f.key]} onChange={(e) => setExplain({ ...explain, [f.key]: e.target.value })} />}
-                </div>
-                <div className="small faint" style={{ marginTop: 4 }}>{f.citation}</div>
+                {!f.evidence.length && <div className="muted">{f.message}</div>}
+                <div>{f.fix}</div>
+                {f.insert && <div className="acts"><button onClick={() => insert(f.insert!)}>Insert approved text</button><span className="small faint">{f.insert.length > 60 ? `${f.insert.slice(0, 60)}...` : f.insert}</span></div>}
+                {explain[f.key] === undefined
+                  ? <div className="acts"><button className="link" onClick={() => setExplain({ ...explain, [f.key]: '' })}>I think this is wrong: explain instead</button></div>
+                  : <textarea aria-label={`Explanation for ${f.criterionId}`} placeholder="Why this is fine as written. The reviewer sees this." value={explain[f.key]} onChange={(e) => setExplain({ ...explain, [f.key]: e.target.value })} />}
+                <div className="small faint">{f.citation}</div>
               </div>
             ))}
             {needsHuman(pc).map((f) => (
-              <div key={f.key} className="finding needs_human"><Kind kind="needs_human" /><div className="ttl">{f.criterionId} · {f.title}</div><div className="small">{f.message}</div></div>
+              <div key={f.key} className="finding needs_human"><div className="kind"><Lozenge tone="moved">Needs a person</Lozenge><span className="rule">{f.criterionId}</span></div><div className="title">{f.title}</div><div>{f.message}</div></div>
             ))}
-            {adv.slice(0, s.settings.advisoryCap).map((f) => <AdvisoryCard key={f.key} f={f} product={d.product} />)}
+            {adv.slice(0, s.settings.advisoryCap).map((f) => <Advisory key={f.key} f={f} product={d.product} />)}
             {adv.length > s.settings.advisoryCap && (
               <details><summary>{plural(adv.length - s.settings.advisoryCap, 'more judgment call')}</summary>
-                <div className="stack">{adv.slice(s.settings.advisoryCap).map((f) => <AdvisoryCard key={f.key} f={f} product={d.product} />)}</div>
+                <div className="stack">{adv.slice(s.settings.advisoryCap).map((f) => <Advisory key={f.key} f={f} product={d.product} />)}</div>
               </details>
             )}
             {pc.autoChecks.length > 0 && (
               <details>
-                <summary>{plural(pc.autoChecks.filter((a) => a.status === 'pass').length, 'check')} passed, {pc.autoChecks.filter((a) => a.status === 'not_triggered').length} not triggered</summary>
-                {pc.autoChecks.map((a) => <div key={a.criterionId} className="small" style={{ padding: '2px 0' }}>{a.status === 'pass' ? <span className="tone-good">✓</span> : <span className="faint">-</span>} {a.criterionId} {a.title} <span className="faint">{a.message}</span></div>)}
+                <summary>{plural(passed, 'check')} passed, {pc.autoChecks.length - passed} not triggered</summary>
+                <AutoChecks checks={pc.autoChecks} />
               </details>
             )}
             {humans.length > 0 && (
               <details>
-                <summary>A reviewer will also check {humans.length} things by eye</summary>
-                {humans.map((h) => <div key={h.id} className="small" style={{ padding: '2px 0' }}>· {h.title}</div>)}
+                <summary>A reviewer also checks {plural(humans.length, 'thing')} by eye</summary>
+                <ul>{humans.map((h) => <li key={h.id}>{h.title}</li>)}</ul>
               </details>
             )}
-          </div>
-          <div className="card pad stack tight">
-            <div className="small">Expected decision by <b>{fmtDate(expected, true)}</b> ({s.settings.slaBusinessDaysPerRound} business days per round).</div>
-            {d.targetLaunch && d.targetLaunch < expected && <Notice tone="warning">Your launch date is before the expected decision. Move the date, or tell your reviewer why it can't move.</Notice>}
+          </section>
+          <hr />
+          <section className="stack">
+            <p>Expected decision by <b>{fmtDate(expected, { weekday: true })}</b>, {s.settings.slaBusinessDaysPerRound} business days per round.</p>
+            {d.targetLaunch && d.targetLaunch < expected && <Note tone="warn">The launch date is before the expected decision. Move the date, or tell your reviewer why it can't move.</Note>}
             <ErrorText error={error} />
             <div className="row">
               <button className="primary" disabled={pc.intake.length > 0 || unexplained.length > 0} onClick={doSubmit}>
@@ -251,29 +244,42 @@ export function Submit({ reviseId }: { reviseId?: string }) {
               {!reviseId && <button onClick={doSave}>Save draft</button>}
             </div>
             {(pc.intake.length > 0 || unexplained.length > 0) && (
-              <div className="small muted">
-                {pc.intake.length > 0 && <div>Fill in the missing details.</div>}
-                {unexplained.length > 0 && <div>Fix or explain {plural(unexplained.length, 'blocking finding')} (explanations need 10+ characters).</div>}
-              </div>
+              <p className="muted">
+                {pc.intake.length > 0 ? 'Fill in the missing details. ' : ''}
+                {unexplained.length > 0 ? `Fix or explain ${plural(unexplained.length, 'blocking finding')}; an explanation needs at least 10 characters.` : ''}
+              </p>
             )}
-          </div>
-        </div>
+          </section>
+        </aside>
       </div>
     </div>
   );
 }
 
-function AdvisoryCard({ f, product }: { f: ReturnType<typeof advisory>[number]; product?: Product }) {
+export function AutoChecks({ checks }: { checks: { criterionId: string; title: string; status: string; message: string }[] }) {
+  return (
+    <ul className="plain-list">
+      {checks.map((a) => (
+        <li key={a.criterionId}>
+          <Lozenge tone={a.status === 'pass' ? 'success' : 'default'}>{a.status === 'pass' ? 'Passed' : 'Not triggered'}</Lozenge>
+          {' '}<span className="rule">{a.criterionId}</span> {a.title} <span className="faint">{a.message}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Advisory({ f, product }: { f: ReturnType<typeof advisory>[number]; product?: Product }) {
   const { s } = useStore();
   const norm = product && f.featureId ? teamNorm(s, f.featureId, product) : undefined;
   return (
     <div className="finding advisory">
-      <Kind kind="advisory" />
-      <div className="ttl">{f.title}</div>
+      <div className="kind"><Lozenge tone="moved">Judgment call</Lozenge><span className="rule">{f.featureId}</span></div>
+      <div className="title">{f.title}</div>
       {f.evidence.slice(0, 1).map((e, i) => <Quote key={i} text={e.quote} />)}
-      <div className="fix">{f.message}</div>
-      {norm && norm.n >= 5 && product && <div className="small muted" style={{ marginTop: 4 }}>Team history ({PRODUCT_LABEL[product].toLowerCase()}): accepted as written in {norm.accepted} of {norm.n} recent items, changed in {norm.n - norm.accepted}.</div>}
-      {norm && norm.n < 5 && <div className="small faint" style={{ marginTop: 4 }}>Not enough history yet to show how the team usually decides this.</div>}
+      <div>{f.message}</div>
+      {norm && norm.n >= 5 && product && <div className="muted">Team history for {PRODUCT_LABEL[product].toLowerCase()}: accepted as written in {norm.accepted} of {norm.n} recent items.</div>}
+      {norm && norm.n < 5 && <div className="faint">Not enough history yet to show how the team usually decides this.</div>}
     </div>
   );
 }

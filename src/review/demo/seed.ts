@@ -7,7 +7,7 @@ import { Rng } from '../../util/rng.js';
 import { DEFAULT_SETTINGS, type Baseline, type Partner, type ReviewState, type Submission, type Template, type User } from '../model.js';
 import { blocking, precheck, type Draft, type HumanCheckDef } from '../precheck.js';
 import { renderTemplate } from '../rules.js';
-import { addBusinessDays, addCalendarDays, isoDate } from '../time.js';
+import { addBusinessDays, addCalendarDays, businessDate, businessHour, businessTime } from '../time.js';
 import * as wf from '../workflow.js';
 import { composeCopy, possibleDefects, pickFeatures, type CopySpec, type Defect, type FeatureId, type Hidden } from './copy.js';
 
@@ -87,13 +87,16 @@ function templates(ref: ReferenceData, approvedAt: string): Template[] {
 
 export function emptyState(now: string, ref: ReferenceData, baseline?: Baseline): ReviewState {
   return {
-    schema: 1, generatedAt: now, users: USERS, partners: PARTNERS, templates: templates(ref, `${addCalendarDays(isoDate(now), -80)}T15:00:00.000Z`),
+    schema: 1, generatedAt: now, users: USERS, partners: PARTNERS, templates: templates(ref, at(addCalendarDays(dayOf(now), -80), 10)),
     items: [], rateChanges: [], events: [], notifications: [], settings: { ...DEFAULT_SETTINGS },
     counters: { item: 0, event: 0, notification: 0, comment: 0, added: 0 }, baseline,
   };
 }
 
-const at = (day: string, hour: number, minute = 0) => `${day}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00.000Z`;
+// The demo company works business hours on its own clock (DEFAULT_SETTINGS.timeZone).
+const TZ = DEFAULT_SETTINGS.timeZone;
+const at = (day: string, hour: number, minute = 0) => businessTime(day, hour, minute, TZ);
+const dayOf = (instant: string) => businessDate(instant, TZ);
 
 const EXPLANATIONS: Partial<Record<Defect | 'company_age', string>> = {
   company_age: '"10 years" is how long ClearPath has been in business, not a loan term.',
@@ -127,7 +130,7 @@ export interface SeedOptions { now: string; ref: ReferenceData; human: HumanChec
 export function generateSeed(o: SeedOptions): ReviewState {
   const rng = new Rng(o.seed ?? 20261220);
   const s = emptyState(o.now, o.ref, o.baseline);
-  const today = isoDate(o.now);
+  const today = dayOf(o.now);
   const days = o.days ?? 63;
   const ctxAt = (now: string): wf.Ctx => ({ ref: o.ref, human: o.human, now });
   const nowMs = Date.parse(o.now);
@@ -155,8 +158,8 @@ export function generateSeed(o: SeedOptions): ReviewState {
   s.events.forEach((e, i) => { e.id = i + 1; });
   s.counters.event = s.events.length;
   const recent = addCalendarDays(today, -3);
-  for (const nt of s.notifications) nt.read = isoDate(nt.at) < recent;
-  s.notifications = s.notifications.filter((nt) => isoDate(nt.at) >= addCalendarDays(today, -14));
+  for (const nt of s.notifications) nt.read = dayOf(nt.at) < recent;
+  s.notifications = s.notifications.filter((nt) => dayOf(nt.at) >= addCalendarDays(today, -14));
   s.notifications.sort((a, b) => a.at.localeCompare(b.at));
   s.notifications.forEach((nt, i) => { nt.id = i + 1; });
   s.counters.notification = s.notifications.length;
@@ -215,7 +218,7 @@ function draftFor(plan: Plan, copy: string, day: string): Draft {
 const reviewers = (product: Product) => USERS.filter((u) => u.role === 'reviewer' && u.skills?.includes(product));
 
 function simulate(s: ReviewState, rng: Rng, plan: Plan, t0: string, ctxAt: (now: string) => wf.Ctx, before: (t: string) => boolean, o: SeedOptions) {
-  const day0 = isoDate(t0);
+  const day0 = dayOf(t0);
   if (!before(t0)) return;
   // Template-only partners (and some tier-1 partners) use the approved library.
   const tpl = plan.partner && (plan.partner.tier === 3 || (plan.partner.tier === 1 && rng.chance(0.3)))
@@ -250,8 +253,8 @@ function simulate(s: ReviewState, rng: Rng, plan: Plan, t0: string, ctxAt: (now:
   for (let round = 1; round <= 3; round++) {
     const v = wf.latest(it)!;
     const reviewerId = it.assigneeId ?? rng.pick(reviewers(plan.product)).id;
-    const pickDay = addBusinessDays(isoDate(v.createdAt), rng.weighted([[0, 0.3], [1, 0.35], [2, 0.2], [3, 0.1], [4, 0.05]] as const));
-    let t = at(pickDay, Math.max(rng.int(9, 16), Number(v.createdAt.slice(11, 13)) + 1), rng.int(0, 59));
+    const pickDay = addBusinessDays(dayOf(v.createdAt), rng.weighted([[0, 0.3], [1, 0.35], [2, 0.2], [3, 0.1], [4, 0.05]] as const));
+    let t = at(pickDay, Math.max(rng.int(9, 16), businessHour(v.createdAt, TZ) + 1), rng.int(0, 59));
     if (!before(t)) return;
     const c = ctxAt(t);
     wf.startReview(s, c, reviewerId, it.id);
@@ -275,10 +278,10 @@ function simulate(s: ReviewState, rng: Rng, plan: Plan, t0: string, ctxAt: (now:
     }
     if (round === 1 && plan.escalate) {
       wf.escalate(s, c, reviewerId, it.id, rng.chance(0.75) ? 'legal' : 'fair_lending', 'Is this claim supportable as written?');
-      const ta = at(addBusinessDays(isoDate(t), rng.int(1, 3)), rng.int(9, 17));
+      const ta = at(addBusinessDays(dayOf(t), rng.int(1, 3)), rng.int(9, 17));
       if (!before(ta)) return;
       wf.resolveEscalation(s, ctxAt(ta), 'u-arivera', it.id, 'cleared', 'Cleared as written; keep substantiation on file.');
-      t = at(addBusinessDays(isoDate(ta), rng.int(0, 1)), 17, rng.int(0, 59));
+      t = at(addBusinessDays(dayOf(ta), rng.int(0, 1)), 17, rng.int(0, 59));
       if (!before(t)) return;
     }
     const cNext = ctxAt(t);
@@ -290,22 +293,22 @@ function simulate(s: ReviewState, rng: Rng, plan: Plan, t0: string, ctxAt: (now:
         return;
       }
       wf.requestChanges(s, cNext, reviewerId, it.id, 'Thanks. A few things to fix before this can go out.');
-      const tf = at(addBusinessDays(isoDate(t), rng.weighted([[0, 0.2], [1, 0.4], [2, 0.25], [3, 0.15]] as const)), rng.int(9, 17), rng.int(0, 59));
+      const tf = at(addBusinessDays(dayOf(t), rng.weighted([[0, 0.2], [1, 0.4], [2, 0.25], [3, 0.15]] as const)), rng.int(9, 17), rng.int(0, 59));
       if (!before(tf) || Date.parse(tf) <= Date.parse(t)) return;
       spec = { ...spec, defects: [], features: keepFeatures, hidden: spec.hidden.filter((h) => h !== 'rephrased_guarantee') };
-      const day = isoDate(tf);
+      const day = dayOf(tf);
       const copy = composeCopy(spec, o.ref, day);
       const pcN = precheck(draftFor(plan, copy, day), o.ref, day);
       const resp: Record<string, string> = {};
       for (const f of blocking(pcN)) resp[f.key] = EXPLANATIONS.company_age!;
-      it = wf.submit(s, ctxAt(tf), plan.submitterId, { itemId: it.id, draft: draftFor(plan, copy, isoDate(it.createdAt)), responses: resp, changeNote: 'Fixed the items you flagged.', requesterId: plan.requesterId });
+      it = wf.submit(s, ctxAt(tf), plan.submitterId, { itemId: it.id, draft: draftFor(plan, copy, dayOf(it.createdAt)), responses: resp, changeNote: 'Fixed the items you flagged.', requesterId: plan.requesterId });
       continue;
     }
     for (const h of wf.approvalBlockers(s, cNext, it).length ? hChecks(o, it) : []) wf.setChecklist(s, cNext, reviewerId, it.id, h, true);
     const conditions = plan.channel === 'paid_social' && rng.chance(0.15) ? `${plan.platform ?? 'Meta'} placements only.` : undefined;
     wf.approve(s, cNext, reviewerId, it.id, { conditions });
     if (it.status === 'pending_second_approval') {
-      const t2 = at(addBusinessDays(isoDate(t), rng.int(0, 1)), 17, rng.int(30, 59));
+      const t2 = at(addBusinessDays(dayOf(t), rng.int(0, 1)), 17, rng.int(30, 59));
       if (!before(t2) || Date.parse(t2) <= Date.parse(t)) return;
       wf.secondApprove(s, ctxAt(t2), it.pendingDecision!.by === 'u-mchen' ? 'u-dokafor' : 'u-mchen', it.id);
     }
@@ -323,9 +326,11 @@ function hChecks(o: SeedOptions, it: Submission) {
 function launch(s: ReviewState, rng: Rng, it: Submission, ctxAt: (now: string) => wf.Ctx, before: (t: string) => boolean) {
   if (!wf.isApprovedStatus(it.status) || !rng.chance(0.85)) return;
   const d = wf.currentDecision(it)!;
-  const day = addCalendarDays(isoDate(d.at), rng.int(0, 3));
+  // An approval that needed a co-sign takes effect at the second approval, not the first.
+  const approvedAt = d.secondApproval?.at ?? d.at;
+  const day = addCalendarDays(dayOf(approvedAt), rng.int(0, 3));
   const t = at(day, 8, rng.int(0, 59));
-  if (!before(t) || Date.parse(t) <= Date.parse(d.at)) return;
+  if (!before(t) || Date.parse(t) <= Date.parse(approvedAt)) return;
   wf.markLaunched(s, ctxAt(t), it.submittedById, it.id, day);
   if (rng.chance(0.12)) {
     const tr = at(addCalendarDays(day, rng.int(20, 40)), 12);
@@ -337,14 +342,14 @@ function launch(s: ReviewState, rng: Rng, it: Submission, ctxAt: (now: string) =
 function showcase(s: ReviewState, o: SeedOptions, ctxAt: (now: string) => wf.Ctx) {
   const nowMs = Date.parse(o.now);
   const ago = (minutes: number) => new Date(nowMs - minutes * 60000).toISOString();
-  const today = isoDate(o.now);
+  const today = dayOf(o.now);
   const prevBiz = (n: number) => { let d = today; for (let i = 0; i < n; i++) { d = addCalendarDays(d, -1); while ([0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay())) d = addCalendarDays(d, -1); } return d; };
   const mk = (plan: Partial<Plan> & Pick<Plan, 'requesterId' | 'product' | 'offerType' | 'channel' | 'title'>, extra: Partial<CopySpec>): Plan => ({
     submitterId: plan.requesterId, fixBeforeSubmit: 1, ...plan,
     spec: { product: plan.product, offerType: plan.offerType, channel: plan.channel, partnerName: plan.partner?.name, defects: [], features: [], hidden: [], variant: 0, ...extra },
   });
   const sub = (plan: Plan, when: string, responses: Record<string, string> = {}, seenDefects: Defect[] = []) => {
-    const day = isoDate(when);
+    const day = dayOf(when);
     const copy = composeCopy(plan.spec, o.ref, day);
     const seen = seenDefects.length ? blocking(precheck(draftFor(plan, composeCopy({ ...plan.spec, defects: [...plan.spec.defects, ...seenDefects] }, o.ref, day), day), o.ref, day)).map((f) => f.key) : [];
     const pc = precheck(draftFor(plan, copy, day), o.ref, day);
@@ -363,43 +368,43 @@ function showcase(s: ReviewState, o: SeedOptions, ctxAt: (now: string) => wf.Ctx
   // 4. Version 2 waiting: changes were requested on v1 (stale rate + urgency); v2 fixes them.
   {
     const plan = mk({ requesterId: 'u-mwebb', product: 'personal_loan', offerType: 'prequalification', channel: 'email', title: 'Rate check reminder email #4' }, { defects: ['PL-03'], features: ['J-URGENCY', 'J-SPEED'], variant: 2 });
-    const t1 = `${prevBiz(2)}T14:10:00.000Z`;
+    const t1 = at(prevBiz(2), 9, 10);
     const it = sub(plan, t1, { 'PL-03': 'Rates were pulled from last quarter\'s deck.' });
     const v = wf.latest(it)!;
-    const c = ctxAt(`${prevBiz(1)}T10:05:00.000Z`);
+    const c = ctxAt(at(prevBiz(1), 10, 5));
     const rv = it.assigneeId!;
     for (const f of v.precheck.findings) {
       if (f.featureId === 'J-SPEED') wf.disposeFinding(s, c, rv, it.id, f.key, 'dismissed', 'acceptable_in_context', 'Rate check really does take minutes.');
       else wf.disposeFinding(s, c, rv, it.id, f.key, 'confirmed');
     }
     wf.requestChanges(s, c, rv, it.id, 'Two fixes and this is good to go.');
-    const day = isoDate(ago(120));
+    const day = dayOf(ago(120));
     const copy2 = composeCopy({ ...plan.spec, defects: [], features: ['J-SPEED'] }, o.ref, day);
     wf.submit(s, ctxAt(ago(120)), 'u-mwebb', { itemId: it.id, draft: draftFor(plan, copy2, day), changeNote: 'Updated the APR range and removed "Limited time offer".', requesterId: 'u-mwebb' });
   }
   // 5. Escalated to legal, due tomorrow.
   {
-    const it = sub(mk({ requesterId: 'u-jortiz', product: 'personal_loan', offerType: 'prequalification', channel: 'paid_social', platform: 'TikTok', title: 'Customer story video - debt payoff' }, { features: ['J-TESTIMONIAL'], variant: 1 }), `${prevBiz(1)}T09:20:00.000Z`);
-    const c = ctxAt(`${prevBiz(1)}T11:00:00.000Z`);
+    const it = sub(mk({ requesterId: 'u-jortiz', product: 'personal_loan', offerType: 'prequalification', channel: 'paid_social', platform: 'TikTok', title: 'Customer story video - debt payoff' }, { features: ['J-TESTIMONIAL'], variant: 1 }), at(prevBiz(1), 9, 20));
+    const c = ctxAt(at(prevBiz(1), 11, 0));
     wf.startReview(s, c, it.assigneeId!, it.id);
     wf.escalate(s, c, it.assigneeId!, it.id, 'legal', 'Customer testimonial about paying off debt: do we have the release and substantiation on file?');
   }
   // 6. Awaiting second approval: reviewer dismissed a blocking finding.
   {
-    const it = sub(mk({ requesterId: 'u-klee', partner: partner('p-loanlantern'), product: 'personal_loan', offerType: 'prequalification', channel: 'affiliate', title: 'Partner review page module - LoanLantern' }, { hidden: ['company_age'], variant: 2 }), `${prevBiz(1)}T13:00:00.000Z`, { 'PL-02': '"10 years" refers to how long the partner has reviewed lenders.' });
-    const c = ctxAt(`${prevBiz(1)}T15:30:00.000Z`);
+    const it = sub(mk({ requesterId: 'u-klee', partner: partner('p-loanlantern'), product: 'personal_loan', offerType: 'prequalification', channel: 'affiliate', title: 'Partner review page module - LoanLantern' }, { hidden: ['company_age'], variant: 2 }), at(prevBiz(1), 13, 0), { 'PL-02': '"10 years" refers to how long the partner has reviewed lenders.' });
+    const c = ctxAt(at(prevBiz(1), 15, 30));
     const rv = it.assigneeId!;
     for (const f of wf.latest(it)!.precheck.findings) wf.disposeFinding(s, c, rv, it.id, f.key, 'dismissed', 'false_match', '"10 years" is not a loan term here.');
     for (const h of hChecks(o, it)) wf.setChecklist(s, c, rv, it.id, h, true);
     wf.approve(s, c, rv, it.id);
   }
   // 7. Overdue: submitted four business days ago, never picked up.
-  sub(mk({ requesterId: 'u-hkim', product: 'credit_card', offerType: 'product', channel: 'direct_mail', title: 'Balance transfer postcard - spring drop' }, { features: ['J-SAVINGS'], variant: 2 }), `${prevBiz(4)}T16:40:00.000Z`);
+  sub(mk({ requesterId: 'u-hkim', product: 'credit_card', offerType: 'product', channel: 'direct_mail', title: 'Balance transfer postcard - spring drop' }, { features: ['J-SAVINGS'], variant: 2 }), at(prevBiz(4), 16, 40));
   // 8. Changes requested, waiting on Jessica.
   {
     const plan = mk({ requesterId: 'u-jortiz', product: 'personal_loan', offerType: 'prequalification', channel: 'paid_social', platform: 'Meta', title: 'Check-your-rate retargeting video - Q1' }, { defects: ['PQ-01'], features: ['J-INSTANT'], variant: 1 });
-    const it = sub(plan, `${prevBiz(1)}T10:00:00.000Z`, { 'PQ-01': 'Our design team said this is standard wording.' });
-    const c = ctxAt(`${prevBiz(1)}T16:20:00.000Z`);
+    const it = sub(plan, at(prevBiz(1), 10, 0), { 'PQ-01': 'Our design team said this is standard wording.' });
+    const c = ctxAt(at(prevBiz(1), 16, 20));
     for (const f of wf.latest(it)!.precheck.findings) wf.disposeFinding(s, c, it.assigneeId!, it.id, f.key, 'confirmed');
     wf.addFinding(s, c, it.assigneeId!, it.id, 'R-P-LEGIBILITY', 'The disclosure frame is only on screen for one second; keep it up for at least four.');
     wf.requestChanges(s, c, it.assigneeId!, it.id, 'Prequalification ads can\'t say "pre-approved". Notes below.');

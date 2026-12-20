@@ -3,7 +3,7 @@
 
 import type { Product } from '../types.js';
 import type { ReviewState, Submission } from './model.js';
-import { addBusinessDays, isoDate } from './time.js';
+import { addBusinessDays } from './time.js';
 
 export type Lane = 'spot_check' | 'attention' | 'standard' | 'fast' | 'escalated' | 'second_approval';
 
@@ -76,5 +76,5 @@ export function launchRisk(it: Submission, today: string): LaunchRisk {
 
 /** Expected decision date shown to requesters before they submit. */
 export function expectedDecision(submitDate: string, slaDays: number): string {
-  return addBusinessDays(isoDate(submitDate), slaDays);
+  return addBusinessDays(submitDate, slaDays);
 }

@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from 'react';
 import type { ReferenceData } from '../../src/types.js';
-import type { ReviewState, User } from '../../src/review/model.js';
+import { DEFAULT_SETTINGS, type ReviewState, type User } from '../../src/review/model.js';
 import { generateSeed } from '../../src/review/demo/seed.js';
 import { withRateChanges } from '../../src/review/rules.js';
 import { WorkflowError, type Ctx } from '../../src/review/workflow.js';
@@ -24,15 +24,19 @@ let refCache: { n: number; ref: ReferenceData } | undefined;
 const listeners = new Set<() => void>();
 let version = 0;
 
-function load(): ReviewState {
+/** Saved demo data, or undefined when there is none or it can't be read. */
+function parse(raw: string | null): ReviewState | undefined {
+  if (!raw) return undefined;
   try {
-    const raw = storage.get(KEY);
-    if (raw) {
-      const s = JSON.parse(raw) as ReviewState;
-      if (s.schema === 1 && Array.isArray(s.items)) return s;
-    }
-  } catch { /* fall through to a fresh seed */ }
-  return seed();
+    const s = JSON.parse(raw) as ReviewState;
+    // Settings added after a browser saved its demo data (such as the time zone) take their defaults.
+    if (s.schema === 1 && Array.isArray(s.items)) return { ...s, settings: { ...DEFAULT_SETTINGS, ...s.settings } };
+  } catch { /* unreadable */ }
+  return undefined;
+}
+
+function load(): ReviewState {
+  return parse(storage.get(KEY)) ?? seed();
 }
 
 function seed(): ReviewState {
@@ -99,3 +103,13 @@ export function resetDemo() {
 
 // Save a freshly generated demo history right away, so a reload shows the same data.
 if (!storage.get(KEY)) persist();
+
+// Another tab acted: take its state, so the pipeline and every list update live across tabs.
+window.addEventListener('storage', (e) => {
+  if (e.key !== KEY || e.storageArea !== window.localStorage) return;
+  const next = parse(e.newValue);
+  if (!next) return;
+  state = next;
+  refCache = undefined;
+  emit();
+});

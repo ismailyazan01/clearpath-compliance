@@ -4,7 +4,9 @@
 import type { Product, ReferenceData } from '../types.js';
 import { wilson } from '../util/stats.js';
 import type { DismissReason, ReviewState, Submission } from './model.js';
-import { addCalendarDays, businessDaysBetween, isoDate, weekStart } from './time.js';
+import { addCalendarDays, businessDate, businessDaysBetween, weekStart } from './time.js';
+
+const dayOf = (s: ReviewState, instant: string) => businessDate(instant, s.settings.timeZone);
 
 const median = (xs: number[]) => {
   if (!xs.length) return undefined;
@@ -33,8 +35,8 @@ export function decidedRows(s: ReviewState): DecidedRow[] {
     const v = it.versions.find((x) => x.n === d.version)!;
     out.push({
       it, at: d.at, outcome: d.outcome, rounds: d.version, basis: d.basis ?? 'review',
-      businessDays: businessDaysBetween(isoDate(it.submittedAt), isoDate(d.at)),
-      roundBusinessDays: businessDaysBetween(isoDate(v.createdAt), isoDate(d.at)),
+      businessDays: businessDaysBetween(dayOf(s, it.submittedAt), dayOf(s, d.at)),
+      roundBusinessDays: businessDaysBetween(dayOf(s, v.createdAt), dayOf(s, d.at)),
     });
   }
   return out;
@@ -60,10 +62,10 @@ export interface Kpis {
 
 export function kpis(s: ReviewState, today: string, days = 56): Kpis {
   const from = addCalendarDays(today, -days);
-  const rows = decidedRows(s).filter((r) => isoDate(r.at) >= from);
+  const rows = decidedRows(s).filter((r) => dayOf(s, r.at) >= from);
   const reviewed = rows.filter((r) => r.basis === 'review');
-  const firstVersions = s.items.flatMap((it) => (it.versions[0] && isoDate(it.versions[0].createdAt) >= from ? [it.versions[0]] : []));
-  const allVersions = s.items.flatMap((it) => it.versions.filter((v) => isoDate(v.createdAt) >= from));
+  const firstVersions = s.items.flatMap((it) => (it.versions[0] && dayOf(s, it.versions[0].createdAt) >= from ? [it.versions[0]] : []));
+  const allVersions = s.items.flatMap((it) => it.versions.filter((v) => dayOf(s, v.createdAt) >= from));
   const open = s.items.filter((it) => ['submitted', 'in_review', 'escalated', 'pending_second_approval'].includes(it.status));
   return {
     from,
@@ -92,11 +94,11 @@ export function weekly(s: ReviewState, today: string, weeks = 8): WeekRow[] {
   const rows = decidedRows(s);
   return starts.map((w) => {
     const next = addCalendarDays(w, 7);
-    const inWeek = rows.filter((r) => isoDate(r.at) >= w && isoDate(r.at) < next);
+    const inWeek = rows.filter((r) => dayOf(s, r.at) >= w && dayOf(s, r.at) < next);
     return {
       week: w,
       decided: inWeek.length,
-      submitted: s.items.filter((it) => it.submittedAt && isoDate(it.submittedAt) >= w && isoDate(it.submittedAt) < next).length,
+      submitted: s.items.filter((it) => it.submittedAt && dayOf(s, it.submittedAt) >= w && dayOf(s, it.submittedAt) < next).length,
       medianBusinessDays: median(inWeek.filter((r) => r.basis === 'review').map((r) => r.businessDays)),
     };
   });
@@ -111,7 +113,7 @@ export function backlogByAge(s: ReviewState, today: string) {
   ];
   for (const it of s.items) {
     if (!['submitted', 'in_review', 'escalated', 'pending_second_approval'].includes(it.status) || !it.roundStartedAt) continue;
-    const age = businessDaysBetween(isoDate(it.roundStartedAt), today);
+    const age = businessDaysBetween(dayOf(s, it.roundStartedAt), today);
     buckets.find((b) => age >= b.min && age <= b.max)!.n++;
   }
   return buckets;
@@ -121,8 +123,8 @@ export function reviewerStats(s: ReviewState, today: string, days = 28) {
   const from = addCalendarDays(today, -days);
   const reviewers = s.users.filter((u) => u.role === 'reviewer' || u.role === 'lead');
   return reviewers.map((u) => {
-    const decided = s.items.flatMap((it) => it.decisions.filter((d) => (d.by === u.id || d.secondApproval?.by === u.id) && isoDate(d.at) >= from));
-    const changes = s.events.filter((e) => e.actorId === u.id && e.type === 'changes_requested' && isoDate(e.at) >= from).length;
+    const decided = s.items.flatMap((it) => it.decisions.filter((d) => (d.by === u.id || d.secondApproval?.by === u.id) && dayOf(s, d.at) >= from));
+    const changes = s.events.filter((e) => e.actorId === u.id && e.type === 'changes_requested' && dayOf(s, e.at) >= from).length;
     return {
       id: u.id, name: u.name, role: u.role,
       open: s.items.filter((it) => it.assigneeId === u.id && ['submitted', 'in_review', 'escalated', 'pending_second_approval'].includes(it.status)).length,

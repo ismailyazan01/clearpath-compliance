@@ -5,6 +5,7 @@
 import type { ReviewState, Submission } from './model.js';
 import { CHANNEL_LABEL, OFFER_LABEL, PRODUCT_LABEL } from './model.js';
 import { userById } from './workflow.js';
+import { businessDate } from './time.js';
 
 export const TRACKER_COLUMNS = [
   'ID', 'Date In', 'Requester', 'Channel', 'Product', 'Offer Type', 'Description', 'Reviewer', 'Status', 'Round',
@@ -35,7 +36,7 @@ export function trackerRows(s: ReviewState): Record<string, string>[] {
     ].filter(Boolean).join(' ');
     return {
       ID: it.id,
-      'Date In': (it.submittedAt ?? it.createdAt).slice(0, 10),
+      'Date In': businessDate(it.submittedAt ?? it.createdAt, s.settings.timeZone),
       Requester: userById(s, it.requesterId).name,
       Channel: channel,
       Product: PRODUCT_LABEL[it.product],
@@ -45,7 +46,7 @@ export function trackerRows(s: ReviewState): Record<string, string>[] {
       Status: STATUS_TEXT[it.status],
       Round: String(it.versions.length),
       'Target Launch': it.targetLaunch ?? '',
-      'Decision Date': d ? d.at.slice(0, 10) : '',
+      'Decision Date': d ? businessDate(d.at, s.settings.timeZone) : '',
       Notes: notes,
       'Final Copy': decided?.copy ?? '',
       'Live?': it.launchedAt && it.status !== 'retired' ? 'Yes' : 'No',
