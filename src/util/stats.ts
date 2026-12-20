@@ -21,6 +21,28 @@ export function twoProportionZ(a: number, nA: number, b: number, nB: number): nu
   return (pA - pB) / se;
 }
 
+export interface Stratum { a: number; n1: number; c: number; n2: number }
+
+/**
+ * Mantel-Haenszel z for a 2x2 table per stratum: group 1 has a successes out of n1, group 2 has
+ * c out of n2. Compares the groups within each stratum and pools the evidence, so a difference in
+ * mix (say, one group sees more of an easy stratum) doesn't read as a difference in behavior.
+ * Positive when group 1's rate is higher. Strata without both groups, or without variation, add
+ * nothing. With one stratum it equals the pooled two-proportion z times sqrt((N - 1) / N).
+ */
+export function mantelHaenszelZ(strata: Stratum[]): number {
+  let obs = 0, exp = 0, v = 0;
+  for (const { a, n1, c, n2 } of strata) {
+    const n = n1 + n2;
+    if (n1 === 0 || n2 === 0 || n < 2) continue;
+    const m1 = a + c, m0 = n - m1;
+    obs += a;
+    exp += (n1 * m1) / n;
+    v += (n1 * n2 * m1 * m0) / (n * n * (n - 1));
+  }
+  return v > 0 ? (obs - exp) / Math.sqrt(v) : 0;
+}
+
 export function median(values: number[]): number | undefined {
   if (values.length === 0) return undefined;
   const s = [...values].sort((x, y) => x - y);

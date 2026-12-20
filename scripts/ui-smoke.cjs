@@ -165,6 +165,8 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
 
   await as('u-mchen', '#/dashboard');
   check(await p.isVisible('text=Rule performance'), 'dashboard renders');
+  check(await p.isVisible('.panel:has-text("Reviewer consistency") tr:has-text("Rosa Diaz") .lozenge:text-is("Accepts more")'), 'reviewer consistency flags the planted difference (Rosa Diaz accepts more judgment calls)');
+  check((await p.$$('.panel:has-text("Reviewer consistency") .lozenge:text-matches("^(Accepts|Dismisses|Adds) (more|less|fewer)$")')).length === 1, 'and flags nobody else');
   await p.reload();
   await p.waitForSelector('h1');
   check(await p.evaluate(() => JSON.parse(localStorage.getItem('clearpath-review-demo/v1')).rateChanges.length === 1), 'state persists across reloads');

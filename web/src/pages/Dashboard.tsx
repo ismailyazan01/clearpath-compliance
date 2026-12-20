@@ -10,6 +10,7 @@ import { ColumnChart, StackedColumns, type Series } from '../components/charts';
 import { StageStrip, useTransitions } from '../components/Pipeline';
 import { FixedTable } from '../components/Table';
 import { Lozenge, Note, PageHead, Panel, Person, Seg, Stat } from '../components/ui';
+import { ReviewerConsistencyPanel } from '../components/ReviewerConsistency';
 
 /** Ranked bars: one per row, one hue, the count at the end. */
 function Bars({ rows, label }: { rows: { key: string; label: ReactNode; n: number }[]; label: string }) {
@@ -114,6 +115,8 @@ export function Dashboard() {
             </tbody>
         </FixedTable>
       </Panel>
+
+      <ReviewerConsistencyPanel s={s} ref={ref} today={today} />
 
       <div className="halves">
         <Panel title="Missed by automation">

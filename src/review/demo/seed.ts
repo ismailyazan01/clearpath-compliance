@@ -108,6 +108,12 @@ const EXPLANATIONS: Partial<Record<Defect | 'company_age', string>> = {
 const CONFIRM_FEATURE: Record<FeatureId, number> = {
   'J-SUPERLATIVE': 0.85, 'J-DEBT-FREE': 0.85, 'J-SAVINGS': 0.7, 'J-TESTIMONIAL': 0.6, 'J-INSTANT': 0.6, 'J-URGENCY': 0.45, 'J-FREE': 0.25, 'J-SPEED': 0.12,
 };
+/**
+ * A planted difference between reviewers, so the dashboard's reviewer-consistency check has
+ * something to find (the audit's demo plants the same kind of drift): Rosa Diaz asks for changes
+ * to judgment-call wording less often than the rest of the team.
+ */
+const CONFIRM_FACTOR: Record<string, number> = { 'u-rdiaz': 0.4 };
 
 interface Plan {
   requesterId: string;
@@ -269,7 +275,7 @@ function simulate(s: ReviewState, rng: Rng, plan: Plan, t0: string, ctxAt: (now:
     const keepFeatures: FeatureId[] = [];
     for (const f of v.precheck.findings.filter((x) => x.kind === 'advisory')) {
       if (v.review.dispositions[f.key]) { keepFeatures.push(f.featureId as FeatureId); continue; }
-      const p = CONFIRM_FEATURE[f.featureId as FeatureId] ?? 0.5;
+      const p = (CONFIRM_FEATURE[f.featureId as FeatureId] ?? 0.5) * (CONFIRM_FACTOR[reviewerId] ?? 1);
       if (rng.chance(p)) wf.disposeFinding(s, c, reviewerId, it.id, f.key, 'confirmed');
       else { wf.disposeFinding(s, c, reviewerId, it.id, f.key, 'dismissed', 'acceptable_in_context', 'Fine in this context.'); keepFeatures.push(f.featureId as FeatureId); }
     }
@@ -397,6 +403,19 @@ function showcase(s: ReviewState, o: SeedOptions, ctxAt: (now: string) => wf.Ctx
     for (const f of wf.latest(it)!.precheck.findings) wf.disposeFinding(s, c, rv, it.id, f.key, 'dismissed', 'false_match', '"10 years" is not a loan term here.');
     for (const h of hChecks(o, it)) wf.setChecklist(s, c, rv, it.id, h, true);
     wf.approve(s, c, rv, it.id);
+  }
+  // 6b. Two earlier approvals of the same false positive ("10 years" is company history, not a loan
+  // term), so the dashboard's rule-performance check reliably has enough cases to flag PL-02.
+  for (const [i, title] of ['About-us page loan module - spring', 'Brand story page - personal loans'].entries()) {
+    const day = prevBiz(12 + 9 * i);
+    const it = sub(mk({ requesterId: 'u-lbrooks', product: 'personal_loan', offerType: 'product', channel: 'web', title }, { hidden: ['company_age'], variant: 2 + i }), at(day, 10, 0), { 'PL-02': EXPLANATIONS.company_age! });
+    const c = ctxAt(at(day, 14, 0));
+    const rv = it.assigneeId!;
+    for (const f of wf.latest(it)!.precheck.findings) wf.disposeFinding(s, c, rv, it.id, f.key, 'dismissed', 'false_match', '"10 years" is company history, not a loan term.');
+    for (const h of hChecks(o, it)) wf.setChecklist(s, c, rv, it.id, h, true);
+    wf.approve(s, c, rv, it.id);
+    wf.secondApprove(s, ctxAt(at(day, 16, 30)), 'u-mchen', it.id);
+    wf.markLaunched(s, ctxAt(at(addBusinessDays(day, 1), 9, 0)), 'u-lbrooks', it.id, addBusinessDays(day, 1));
   }
   // 7. Overdue: submitted four business days ago, never picked up.
   sub(mk({ requesterId: 'u-hkim', product: 'credit_card', offerType: 'product', channel: 'direct_mail', title: 'Balance transfer postcard - spring drop' }, { features: ['J-SAVINGS'], variant: 2 }), at(prevBiz(4), 16, 40));

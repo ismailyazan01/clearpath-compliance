@@ -2,7 +2,7 @@
 // well each automated rule performs (the alert-fatigue control). All computed from the records.
 
 import type { Product, ReferenceData } from '../types.js';
-import { wilson } from '../util/stats.js';
+import { mantelHaenszelZ, wilson, type Stratum } from '../util/stats.js';
 import type { DismissReason, ReviewState, Submission } from './model.js';
 import { addCalendarDays, businessDate, businessDaysBetween, weekStart } from './time.js';
 
@@ -266,3 +266,122 @@ export function changeReasons(s: ReviewState, ref: ReferenceData) {
   const title = (id: string) => ref.reasons.find((r) => r.id === id)?.title ?? ref.criteria.find((c) => c.id === id)?.title ?? id;
   return [...counts.entries()].map(([id, n]) => ({ id, title: title(id), n })).sort((a, b) => b.n - a.n || a.id.localeCompare(b.id));
 }
+
+// ---------------------------------------------------------------------------
+// Reviewer consistency: is a reviewer notably looser or stricter than the rest of the team on the
+// same kind of decision? The same question the historical audit asks of the Excel era, asked here
+// of the tool's own records. For calibration conversations, not performance ratings.
+
+/** The audit's thresholds: |z| of 2.58 (about 1 in 100 by chance, since many cells are tested at once), and 15 comparable cases each side. */
+export const REVIEWER_CONSISTENCY = { minN: 15, z: 2.58 } as const;
+
+export type ConsistencyVerdict = 'higher' | 'lower' | 'in line' | 'too few cases';
+
+export interface ConsistencyMeasure {
+  /** The reviewer's cases and successes, counted only where the rest of the team has comparable cases. */
+  n: number;
+  k: number;
+  rate?: number;
+  ci?: [number, number];
+  othersN: number;
+  othersK: number;
+  othersRate?: number;
+  /** Mantel-Haenszel z across the strata; positive when the reviewer's rate is higher. */
+  z: number;
+  verdict: ConsistencyVerdict;
+  /** Flagged colleagues left out of "the rest of the team" for this measure. */
+  without: string[];
+}
+
+export interface ReviewerConsistencyRow {
+  id: string;
+  name: string;
+  /** Judgment calls the reviewer let stand ("fine as written"), compared on the same wording and product. */
+  judgment: ConsistencyMeasure;
+  /** Blocking findings the reviewer dismissed, compared on the same rule. */
+  blocking: ConsistencyMeasure;
+  /** Reviews in which the reviewer added a finding the rules missed, compared within the same product. */
+  added: ConsistencyMeasure;
+}
+
+export interface ReviewerFeatureConsistency { reviewerId: string; featureId: string; title: string; measure: ConsistencyMeasure }
+
+interface Unit { by: string; stratum: string; success: boolean }
+
+function measure(units: Unit[], who: string, cfg: { minN: number; z: number }, without: string[] = []): ConsistencyMeasure {
+  const cells = new Map<string, Stratum>();
+  for (const u of units) {
+    if (u.by !== who && without.includes(u.by)) continue;
+    const c = cells.get(u.stratum) ?? { a: 0, n1: 0, c: 0, n2: 0 };
+    if (u.by === who) { c.n1++; if (u.success) c.a++; } else { c.n2++; if (u.success) c.c++; }
+    cells.set(u.stratum, c);
+  }
+  // Only strata where both sides have cases can be compared.
+  const both = [...cells.values()].filter((c) => c.n1 > 0 && c.n2 > 0);
+  const n = both.reduce((x, c) => x + c.n1, 0);
+  const k = both.reduce((x, c) => x + c.a, 0);
+  const othersN = both.reduce((x, c) => x + c.n2, 0);
+  const othersK = both.reduce((x, c) => x + c.c, 0);
+  const z = mantelHaenszelZ(both);
+  const enough = n >= cfg.minN && othersN >= cfg.minN;
+  return {
+    n, k, rate: n ? k / n : undefined, ci: n ? wilson(k, n) : undefined,
+    othersN, othersK, othersRate: othersN ? othersK / othersN : undefined, z,
+    verdict: !enough ? 'too few cases' : z >= cfg.z ? 'higher' : z <= -cfg.z ? 'lower' : 'in line',
+    without: without.filter((x) => x !== who),
+  };
+}
+
+/**
+ * Compares each reviewer with the rest of the team. With a small team one outlier shifts "the rest"
+ * enough to make a colleague look like the opposite outlier, so outliers are found one at a time:
+ * the strongest difference is flagged, then everyone else is compared again without the flagged
+ * reviewers, until nothing new passes the threshold.
+ */
+function compareAll(units: Unit[], ids: string[], cfg: { minN: number; z: number }): Map<string, ConsistencyMeasure> {
+  const flagged: string[] = [];
+  for (;;) {
+    const next = ids.filter((id) => !flagged.includes(id))
+      .map((id) => ({ id, m: measure(units, id, cfg, flagged) }))
+      .filter((x) => x.m.verdict === 'higher' || x.m.verdict === 'lower')
+      .sort((a, b) => Math.abs(b.m.z) - Math.abs(a.m.z))[0];
+    if (!next) break;
+    flagged.push(next.id);
+  }
+  return new Map(ids.map((id) => [id, measure(units, id, cfg, flagged)]));
+}
+
+export function reviewerConsistency(s: ReviewState, ref: ReferenceData, today: string, days = 91, cfg: { minN: number; z: number } = REVIEWER_CONSISTENCY) {
+  const from = addCalendarDays(today, -days);
+  const judgment: (Unit & { featureId: string; product: Product })[] = [];
+  const blockingUnits: Unit[] = [];
+  const added: Unit[] = [];
+  for (const it of s.items) {
+    for (const v of it.versions) {
+      const touched = new Set<string>();
+      for (const f of v.precheck.findings) {
+        const d = v.review.dispositions[f.key];
+        // A carried-over dismissal was decided on an earlier version; count each decision once.
+        if (!d || d.carriedFrom || dayOf(s, d.at) < from) continue;
+        touched.add(d.by);
+        if (f.kind === 'advisory' && f.featureId) judgment.push({ by: d.by, stratum: `${f.featureId}|${it.product}`, success: d.status === 'dismissed', featureId: f.featureId, product: it.product });
+        else if (f.kind === 'blocking' && f.criterionId) blockingUnits.push({ by: d.by, stratum: f.criterionId, success: d.status === 'dismissed' });
+      }
+      const adders = new Set(v.review.added.filter((a) => dayOf(s, a.at) >= from).map((a) => a.by));
+      for (const by of adders) touched.add(by);
+      for (const by of touched) added.push({ by, stratum: it.product, success: adders.has(by) });
+    }
+  }
+  const people = s.users.filter((u) => (u.role === 'reviewer' || u.role === 'lead') && [...judgment, ...blockingUnits, ...added].some((x) => x.by === u.id));
+  const ids = people.map((u) => u.id);
+  const j = compareAll(judgment, ids, cfg), b = compareAll(blockingUnits, ids, cfg), a = compareAll(added, ids, cfg);
+  const rows: ReviewerConsistencyRow[] = people.map((u) => ({ id: u.id, name: u.name, judgment: j.get(u.id)!, blocking: b.get(u.id)!, added: a.get(u.id)! }));
+  const byFeature: ReviewerFeatureConsistency[] = [];
+  for (const f of ref.judgmentFeatures) {
+    const units = judgment.filter((x) => x.featureId === f.id).map((x) => ({ ...x, stratum: x.product }));
+    const fm = compareAll(units, ids, cfg);
+    for (const u of people) if (units.some((x) => x.by === u.id)) byFeature.push({ reviewerId: u.id, featureId: f.id, title: f.title, measure: fm.get(u.id)! });
+  }
+  return { rows, byFeature, from };
+}
+

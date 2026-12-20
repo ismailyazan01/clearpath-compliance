@@ -52,7 +52,7 @@ Both use the same deterministic rules engine and the same rules-as-data files in
 | A rate change takes two days of "is this still running?" | **Rate-change impact.** Before new terms are published, the tool lists every approved item and template whose text will no longer match. Their requesters are told to update before the effective date. |
 | An audit takes a week in Outlook | **One-click evidence pack** per item, plus a tracker export in the old spreadsheet's columns. |
 | Affiliate volume with the least structure | **Partner portal and templates.** Partners see only their own items. The long tail uses approved templates: an exact match is approved instantly and 10% are spot-checked. |
-| No data on what slows the team down | **Dashboard.** Throughput, time to decision, rounds, first-round approval, SLA, backlog, workload, partner quality, and how often each rule is dismissed. |
+| No data on what slows the team down | **Dashboard.** Throughput, time to decision, rounds, first-round approval, SLA, backlog, workload, partner quality, how often each rule is dismissed, and whether any reviewer decides notably differently from the rest of the team. |
 | Nobody can see where work piles up | **Live pipeline.** Every stage with its count, and the moves between them, replayed from the audit log and updated as people act. A probability model gives the chance of each next move, where items end up and how long it takes, with intervals. |
 
 ---
@@ -123,7 +123,9 @@ time.
      Its own check shows that resubmissions behave differently from first submissions, so a second version also tracks the review round.
    - Open the *Dashboard*. *Rule performance* flags PL-02 as "review this rule" because reviewers
      dismiss it most of the time. *Missed by automation* shows a phrasing the rules don't catch
-     ("Your loan is a sure thing"), which reviewers had to add by hand.
+     ("Your loan is a sure thing"), which reviewers had to add by hand. *Reviewer consistency*
+     shows Rosa Diaz accepting judgment-call wording far more often than the rest of the team, a
+     difference planted in the demo data, while everyone else is in line.
    - Under *Rules → Rate sheets*, preview a personal-loan rate change: about a hundred approved
      items and one template quote the old range. Publish it, then open the *Live registry*.
 4. **Alex Rivera (legal).** Answer the open escalation.

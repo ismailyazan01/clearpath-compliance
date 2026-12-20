@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/util/rng.js';
-import { binomialRange, normalCdf, quantile, sampleDirichlet, sampleGamma } from '../src/util/stats.js';
+import { binomialRange, mantelHaenszelZ, normalCdf, quantile, sampleDirichlet, sampleGamma, twoProportionZ } from '../src/util/stats.js';
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
@@ -48,5 +48,23 @@ describe('stats', () => {
     expect(binomialRange(5, 0)).toEqual([0, 0]);
     expect(binomialRange(5, 1)).toEqual([5, 5]);
     expect(binomialRange(0, 0.3)).toEqual([0, 0]);
+  });
+});
+
+describe('Mantel-Haenszel z', () => {
+  it('reduces to the two-proportion z (times sqrt((N-1)/N)) for one stratum', () => {
+    const z = mantelHaenszelZ([{ a: 30, n1: 50, c: 20, n2: 60 }]);
+    expect(z).toBeCloseTo(twoProportionZ(30, 50, 20, 60) * Math.sqrt(109 / 110), 10);
+  });
+  it('sees no difference when groups behave the same within each stratum, whatever their mix', () => {
+    // Group 1 mostly sees an easy stratum (90% accepted), group 2 mostly a hard one (10%).
+    // Crude rates differ a lot; within each stratum they are identical.
+    const strata = [{ a: 36, n1: 40, c: 9, n2: 10 }, { a: 1, n1: 10, c: 4, n2: 40 }];
+    const crude = twoProportionZ(37, 50, 13, 50);
+    expect(Math.abs(crude)).toBeGreaterThan(4);
+    expect(mantelHaenszelZ(strata)).toBeCloseTo(0, 10);
+  });
+  it('ignores strata missing a group or without variation', () => {
+    expect(mantelHaenszelZ([{ a: 5, n1: 5, c: 0, n2: 0 }, { a: 3, n1: 3, c: 4, n2: 4 }])).toBe(0);
   });
 });
