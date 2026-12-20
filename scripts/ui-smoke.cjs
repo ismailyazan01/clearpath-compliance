@@ -22,7 +22,8 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
     return p;
   };
   const p = await open();
-  const as = async (userId, hash) => { await p.selectOption('#who', userId); if (hash) await p.evaluate((h) => { location.hash = h; }, hash); await p.waitForTimeout(150); };
+  const pickPerson = async (page, userId) => { await page.click('.picker-trigger'); await page.click(`.picker-row[data-user="${userId}"]`); };
+  const as = async (userId, hash) => { await pickPerson(p, userId); if (hash) await p.evaluate((h) => { location.hash = h; }, hash); await p.waitForTimeout(150); };
   const status = () => p.$eval('.item-head .lozenge', (e) => e.textContent.toLowerCase());
 
   await p.goto(URL);
@@ -154,7 +155,7 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
   other.on('dialog', (d) => d.accept());
   other.on('pageerror', (e) => errors.push(e.message));
   await other.goto(URL);
-  await other.selectOption('#who', 'u-jortiz');
+  await pickPerson(other, 'u-jortiz');
   await other.evaluate(() => { location.hash = '#/mine'; });
   await other.click('section:has(.section-head h2:has-text("In review")) a.card:has(.lozenge:text-is("In queue")) >> nth=0');
   await other.click('button:has-text("Withdraw")');
@@ -182,12 +183,11 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
     await p.waitForTimeout(150);
     const fit = await p.evaluate(() => {
       const side = document.querySelector('#sidebar').getBoundingClientRect();
-      const who = document.querySelector('#who');
       return {
         overflow: document.documentElement.scrollWidth > window.innerWidth,
         sidebar: side.right > 0 && side.left >= 0,
         menu: getComputedStyle(document.querySelector('.menu-button')).display !== 'none',
-        who: who.selectedOptions[0].textContent,
+        who: document.querySelector('.picker-name').textContent,
       };
     });
     check(!fit.overflow, `at ${width}px nothing scrolls sideways`);
@@ -210,7 +210,7 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
   const late = await open({ timezoneId: 'America/Los_Angeles' });
   await late.clock.setFixedTime(new Date('2026-12-20T05:12:00Z'));
   await late.goto(URL);
-  await late.selectOption('#who', 'u-jortiz');
+  await pickPerson(late, 'u-jortiz');
   await late.evaluate(() => { location.hash = '#/new'; });
   await late.waitForSelector('text=Rules as of');
   const asOf = await late.textContent('text=Rules as of');

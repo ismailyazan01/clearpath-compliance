@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { Role, User } from '../../src/review/model.js';
+import type { User } from '../../src/review/model.js';
 import { markNotificationsRead, visibleItems } from '../../src/review/workflow.js';
 import { laneOf } from '../../src/review/routing.js';
 import { act, resetDemo, storageWarning, switchUser, useStore } from './store';
 import { go, home, href, useRoute } from './router';
 import { ago } from './lib/format';
-import { Avatar, PageHead, Panel } from './components/ui';
+import { PageHead, Panel } from './components/ui';
 import { Icon } from './components/icons';
 import { Start } from './pages/Start';
 import { MyItems } from './pages/MyItems';
@@ -20,11 +20,7 @@ import { ModelPage } from './pages/Model';
 import { Dashboard } from './pages/Dashboard';
 import { Rules } from './pages/Rules';
 import { Audit } from './pages/Audit';
-
-const ROLE_GROUP: Record<Role, string> = {
-  requester: 'Marketing', affiliate_manager: 'Affiliate team', partner: 'Affiliate partners',
-  reviewer: 'Compliance reviewers', lead: 'Compliance leads', legal: 'Legal',
-};
+import { PersonPicker } from './components/PersonPicker';
 
 interface NavItem { path: string; label: string; icon: ReactNode; count?: number; sub?: boolean }
 interface NavGroup { label: string; items: NavItem[] }
@@ -91,7 +87,6 @@ export function App() {
     escalations: s.items.filter((i) => i.status === 'escalated').length,
   };
   const unread = me ? s.notifications.filter((n) => n.userId === me.id && !n.read).length : 0;
-  const groups = Object.entries(ROLE_GROUP).map(([role, label]) => [label, s.users.filter((u) => u.role === role)] as const);
   const current = page === 'pipeline' && route[1] === 'model' ? '/pipeline/model' : `/${page}`;
   const requesterSide = me && (me.role === 'requester' || me.role === 'affiliate_manager' || me.role === 'partner');
 
@@ -142,16 +137,7 @@ export function App() {
             </a>
           )}
           <span className="who">
-            {me && <Avatar user={me} size={28} />}
-            <label htmlFor="who" className="visually-hidden">Acting as</label>
-            <select id="who" value={me?.id ?? ''} title="Acting as" onChange={(e) => { switchUser(e.target.value); window.location.hash = href(home(s.users.find((x) => x.id === e.target.value))); }}>
-              {!me && <option value="">Choose a person</option>}
-              {groups.map(([label, users]) => (
-                <optgroup key={label} label={label}>
-                  {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                </optgroup>
-              ))}
-            </select>
+            <PersonPicker users={s.users} me={me} onPick={(id) => { switchUser(id); window.location.hash = href(home(s.users.find((x) => x.id === id))); }} />
           </span>
         </div>
       </header>
