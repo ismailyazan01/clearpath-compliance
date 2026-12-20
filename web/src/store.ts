@@ -94,11 +94,16 @@ export function switchUser(id: string) {
   emit();
 }
 
+const resetHooks: (() => void)[] = [];
+/** Runs after the demo data is reset (the history store reloads the demo history). */
+export function onReset(fn: () => void) { resetHooks.push(fn); }
+
 export function resetDemo() {
   state = seed();
   refCache = undefined;
   persist();
   emit();
+  for (const fn of resetHooks) fn();
 }
 
 // Save a freshly generated demo history right away, so a reload shows the same data.

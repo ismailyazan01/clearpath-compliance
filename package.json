@@ -12,7 +12,8 @@
     "cli": "tsx src/cli.ts",
     "typecheck": "tsx scripts/bundle-reference.ts && tsc -p . && tsc -p web",
     "test": "vitest run",
-    "test:ui": "node scripts/ui-smoke.cjs"
+    "test:ui": "node scripts/ui-smoke.cjs",
+    "history": "tsx scripts/import-history.ts"
   },
   "license": "UNLICENSED",
   "dependencies": {

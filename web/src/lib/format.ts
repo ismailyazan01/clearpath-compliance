@@ -52,4 +52,4 @@ export function dueText(due?: string): { text: string; tone: 'bad' | 'warn' | ''
 
 export const pct = (x?: number, digits = 0) => (x === undefined ? '-' : `${(x * 100).toFixed(digits)}%`);
 export const num = (x?: number, digits = 1) => (x === undefined ? '-' : Number.isInteger(x) ? String(x) : x.toFixed(digits));
-export const plural = (n: number, w: string, p = `${w}s`) => `${n} ${n === 1 ? w : p}`;
+export const plural = (n: number, w: string, p = `${w}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? w : p}`;

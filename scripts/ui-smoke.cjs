@@ -205,6 +205,48 @@ const check = (ok, what) => { console.log(`${ok ? '  ✓' : '  ✗'} ${what}`); 
   await p.waitForTimeout(300);
   check(await rows() === 11, 'the round model splits four stages into first and later rounds');
 
+  console.log('Past decisions imported from the Excel era');
+  await as('u-mchen', '#/history');
+  await p.waitForSelector('.history-summary, .note:has-text("No history imported yet")', { timeout: 15000 });
+  if (URL.startsWith('file:')) {
+    // Opened from a file, the browser won't fetch the demo history: the lead imports it by hand.
+    check(await p.isVisible('text=No history imported yet'), 'opened from a file, the history starts empty');
+    await p.setInputFiles('input[aria-label="History file"]', path.resolve(__dirname, '..', 'dist', 'demo-history.json'));
+    await p.waitForSelector('text=Imported 2,434 past decisions', { timeout: 15000 });
+    check(true, 'a compliance lead imports a history file');
+  } else check(await p.isVisible('.history-summary'), 'served over the web, the demo history loads by itself');
+  check(/2,434 past decisions in the history/.test(await p.textContent('.history-summary')), 'the library holds every decided and withdrawn row');
+  await p.fill('input[aria-label="Search past decisions"]', 'lowest');
+  await p.waitForTimeout(400);
+  const summary = await p.textContent('.history-summary');
+  check(/[\d,]+ past decisions match: [\d,]+ approved, [\d,]+ rejected/.test(summary), `a search shows how matching items were decided (${summary.trim()})`);
+  check((await p.$$('.history-snippet mark')).length > 0, 'and highlights the matching words');
+  check(/[?&]q=lowest/.test(await p.evaluate(() => location.hash)), 'the search is kept in the link');
+  const first = (await p.textContent('table tbody tr td a.mono')).trim();
+  await p.click('table tbody tr td a.mono >> nth=0');
+  await p.waitForSelector('text=Imported from the Excel tracker');
+  check((await p.textContent('.item-id')).trim() === first, `a past decision opens with its ad text and details (${first})`);
+  check(await p.isVisible('text=Where it came from'), 'and says which file and row it came from');
+  await as('u-mchen', '#/dashboard');
+  check(await p.isVisible('.note a:has-text("past decisions")'), 'the dashboard says where its Excel-era figures come from');
+  await as('u-pshah', '#/queue');
+  const items = await p.$$eval('a[href^="#/item/"]', (x) => [...new Set(x.map((a) => a.getAttribute('href')))].slice(0, 12));
+  let linked = '';
+  for (const h of items) {
+    await p.evaluate((x) => { location.hash = x; }, h);
+    await p.waitForSelector('.item-head');
+    await p.waitForTimeout(150);
+    const a = await p.$('a[href*="#/history?"]');
+    if (a) { linked = `${h}: ${(await a.evaluate((e) => e.parentElement.textContent)).trim()}`; await a.click(); break; }
+  }
+  check(!!linked, `a finding links to past decisions on the same point (${linked || 'none found'})`);
+  if (linked) {
+    await p.waitForSelector('.history-summary');
+    check(/past decisions? match/.test(await p.textContent('.history-summary')), 'and the link opens the library already filtered');
+  }
+  await as('u-jortiz', '#/history');
+  check(await p.isVisible('text=Past decisions are open to compliance and legal'), 'requesters cannot browse past decisions');
+
   console.log('Layout at narrow widths');
   await as('u-mchen', '#/queue');
   await p.click('button:has-text("Everyone")');

@@ -88,7 +88,7 @@ export interface AuditResult {
   counts: Record<string, number>;
 }
 
-function digestPath(path: string): InputDigest {
+export function digestPath(path: string): InputDigest {
   const abs = resolve(path);
   if (statSync(abs).isDirectory()) {
     const parts: string[] = [];

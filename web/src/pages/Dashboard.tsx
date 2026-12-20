@@ -57,7 +57,9 @@ export function Dashboard() {
       <PageHead title="Compliance dashboard" lede="Throughput, turnaround and rework, where work sits now, and how well each automated rule is working.">
         <Seg label="Time range" value={weeks} onChange={setWeeks} options={[[4, 'Last 4 weeks'], [8, 'Last 8 weeks']]} />
       </PageHead>
-      <Note tone="warn">Simulated activity. These numbers come from about nine weeks of synthetic requesters and reviewers run through the real workflow. They show what the dashboard measures, not results.{b && ' The Excel-era figures come from the imported historical tracker, which is also synthetic.'}</Note>
+      <Note tone="warn">Simulated activity. These numbers come from about nine weeks of synthetic requesters and reviewers run through the real workflow. They show what the dashboard measures, not results.{b && (s.history && !s.history.synthetic
+        ? <> The Excel-era figures come from the history imported on {fmtDate(s.history.importedAt, { year: true })} ({s.history.records.toLocaleString()} <a href={href('/history')}>past decisions</a>).</>
+        : <> The Excel-era figures come from the imported historical tracker (<a href={href('/history')}>past decisions</a>), which is also synthetic.</>)}</Note>
 
       <div className="stats">
         <Stat label="Decisions" value={k.decided} sub={`${k.reviewed} reviewed, ${k.autoApproved} template matches`} />

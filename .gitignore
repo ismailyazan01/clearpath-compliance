@@ -6,3 +6,4 @@ dist/
 web/src/generated/
 *.log
 .DS_Store
+web/public/demo-history.json

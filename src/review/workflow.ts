@@ -15,6 +15,7 @@ import {
   type RateSheetChange, type ReviewState, type Status, type Submission, type User, type Version,
 } from './model.js';
 import { rateChangeImpact, type RateChangeInput } from './impact.js';
+import { historyBaseline, historyRange, type HistoryFile } from './history.js';
 import { blocking, humanChecks, intakeIssues, needsHuman, precheck, type Draft, type HumanCheckDef } from './precheck.js';
 import { addBusinessDays, addMonths, businessDate, isTimeZone } from './time.js';
 import { renderTemplate, templateFieldProblems } from './rules.js';
@@ -30,7 +31,7 @@ export const businessToday = (s: ReviewState, ctx: Ctx) => businessDate(ctx.now,
 const fail = (msg: string): never => { throw new WorkflowError(msg); };
 
 export function userById(s: ReviewState, id: string): User {
-  if (id === SYSTEM) return { id: SYSTEM, name: 'Automatic (template match)', role: 'lead', title: 'System' };
+  if (id === SYSTEM) return { id: SYSTEM, name: 'Automatic', role: 'lead', title: 'System' };
   return s.users.find((u) => u.id === id) ?? fail(`Unknown user ${id}`);
 }
 export function itemById(s: ReviewState, id: string): Submission {
@@ -616,3 +617,27 @@ export function updateSettings(s: ReviewState, ctx: Ctx, actorId: string, patch:
   s.settings = next;
   event(s, ctx, u.id, 'settings_changed', `Settings changed: ${changed.map((k) => `${k} = ${JSON.stringify(next[k as keyof typeof next])}`).join(', ')}`);
 }
+
+// ---------------------------------------------------------------------------
+// History
+
+/**
+ * Records that a history file was imported and replaces the Excel-era baseline with one computed
+ * from it. The records themselves are kept apart from the review state. Only a compliance lead
+ * can import (or the demo itself, loading its synthetic history).
+ */
+export function importHistory(s: ReviewState, ctx: Ctx, actorId: string, file: HistoryFile) {
+  if (actorId !== SYSTEM) {
+    const u = requireCompliance(s, actorId);
+    if (u.role !== 'lead') fail('Only a compliance lead can import history.');
+  }
+  const { from, to } = historyRange(file.records);
+  s.history = {
+    label: file.label, synthetic: file.synthetic, importedAt: ctx.now, importedBy: actorId, generatedAt: file.generatedAt, asOf: file.asOf,
+    records: file.records.length, from, to, sources: file.sources.map(({ path, sha256 }) => ({ path, sha256 })),
+  };
+  s.baseline = historyBaseline(file.records, file.label);
+  event(s, ctx, actorId, 'history_imported',
+    `Imported ${file.records.length.toLocaleString('en-US')} past decisions (${from ?? '?'} to ${to ?? '?'}) from ${file.label}; the Excel-era baseline now comes from them`);
+}
+

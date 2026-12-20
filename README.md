@@ -53,6 +53,7 @@ Both use the same deterministic rules engine and the same rules-as-data files in
 | An audit takes a week in Outlook | **One-click evidence pack** per item, plus a tracker export in the old spreadsheet's columns. |
 | Affiliate volume with the least structure | **Partner portal and templates.** Partners see only their own items. The long tail uses approved templates: an exact match is approved instantly and 10% are spot-checked. |
 | No data on what slows the team down | **Dashboard.** Throughput, time to decision, rounds, first-round approval, SLA, backlog, workload, partner quality, how often each rule is dismissed, and whether any reviewer decides notably differently from the rest of the team. |
+| "Didn't we approve something like this last year?" | **Past decisions.** The Excel tracker and review emails are imported with the audit's importer: every past decision with its ad text, the reasons reviewers gave (with the quote) and their emails, searchable by wording, product, channel, reason and outcome. Each finding on a new item links to past decisions on the same point. The dashboard's Excel-era figures are computed from the same records. |
 | Nobody can see where work piles up | **Live pipeline.** Every stage with its count, and the moves between them, replayed from the audit log and updated as people act. A probability model gives the chance of each next move, where items end up and how long it takes, with intervals. |
 
 ---
@@ -81,9 +82,10 @@ The dashboard measures each lever:
 
 **The demo's numbers are simulated.** About nine weeks of synthetic requesters and reviewers
 are run through the real workflow. They show what is measured, not results. The "Excel era"
-figures are computed from the audit's synthetic historical tracker and come out about the same
-as the simulated in-tool figures. That is a property of the two synthetic datasets, not a
-finding. The dashboard says so on screen. [docs/PILOT.md](docs/PILOT.md) describes how to get
+figures are computed from the imported history (*Past decisions*), here the audit's synthetic
+historical tracker, and come out about the same as the simulated in-tool figures. That is a
+property of the two synthetic datasets, not a finding. The dashboard says so on screen. Importing
+the real tracker and emails (`npm run history`, below) replaces them with real before-numbers. [docs/PILOT.md](docs/PILOT.md) describes how to get
 real numbers: an 8-week pilot on one product line, with targets, quality guardrails and a
 go / no-go decision set in advance.
 
@@ -113,6 +115,9 @@ time.
      the pattern. Dismiss it with a reason and a note, tick the human checklist, and approve. It
      waits for a lead's second approval.
    - Open **Rate check reminder email #4** for a v2 diff, with the earlier dismissal carried over.
+   - Under a finding, follow the *past decisions* link: the library opens filtered to past items
+     where reviewers gave the same reason, or used the same wording, with how they were decided.
+     *Past decisions* in the sidebar searches all 2,434 Excel-era decisions; try `"lowest rate"`.
 3. **Maria Chen (compliance lead).**
    - Co-sign the approval.
    - Open the *Pipeline*.
@@ -232,6 +237,7 @@ The policy lives in `src/review/workflow.ts` and is covered by tests.
 | Files | Fingerprinted in the browser; content not kept | Stored by content hash in object storage |
 | Text from images, PDFs, video | Requester enters the text | Deterministic extraction: PDF text layer, design-file text layers, OCR with confidence scores, compared with the entered text. No LLM in the extraction path. |
 | Notifications | In-app | Plus email or chat, and reminders for expiries and SLAs |
+| Past decisions | The demo's synthetic tracker, loaded automatically; records kept in this browser (IndexedDB) | `npm run history` on the real tracker and email export, imported by a lead into a database table, with the source files' SHA-256 kept |
 | Rules editing | Rate sheets and settings in the UI; other rules as reviewed JSON | The same, with lead approval and a back-test before a rule change goes live |
 
 ## Limitations
@@ -245,6 +251,12 @@ The policy lives in `src/review/workflow.ts` and is covered by tests.
 - **Updates go back into review.** An update to an approved item takes it back into review. The
   earlier approval stays in its decision record, but the item leaves the live registry until the
   update is decided.
+- **Past decisions are shown as recorded.** They are not re-checked against the rules, and they
+  are not in the live registry, so an Excel-era approval isn't tracked for expiry or rate changes
+  until it is resubmitted. Finding past approvals that broke a rule is the counsel-directed audit's
+  job, and its results are privileged, so none of them appear in the app. Email feedback is only as
+  complete as the linking: emails with no tracker ID in the subject, body or reply chain need the
+  manual links file.
 - **The demo has no authentication.** It stores data per browser, up to about 1.5 MB of local
   storage.
 - **Dependency advisories.** `npm audit` reports advisories in `exceljs`'s dependencies. That
@@ -259,8 +271,8 @@ Requires Node 20 or later.
 ```bash
 npm install
 npm run dev          # review app at http://localhost:5173
-npm run build        # dist/index.html: one self-contained file (~540 KB)
-npm test             # 98 tests: review workflow, pre-check, seed, exports, pipeline, probability model, and the audit
+npm run build        # dist/index.html (one self-contained file, ~580 KB) and dist/demo-history.json
+npm test             # 119 tests: review workflow, pre-check, seed, exports, pipeline, probability model, history import, and the audit
 npm run typecheck    # strict TypeScript for the engine, the audit and the web app
 npm run test:ui      # browser smoke test of dist/ (needs Playwright with Chromium)
 ```
@@ -269,6 +281,23 @@ npm run test:ui      # browser smoke test of dist/ (needs Playwright with Chromi
 bundles it for the browser. The tracker export (*Audit log → Export tracker*) uses the Excel
 tracker's columns, and a test checks that the historical audit's importer reads it back
 correctly.
+
+**Importing real history.** The audit's importer reads the Excel tracker (xlsx or csv, any number
+of files), the review emails (.eml), ad-copy files and a manual email-links file, and
+writes one history file:
+
+```bash
+npm run history -- --tracker tracker-2025.xlsx --tracker tracker-2026.xlsx \
+  --emails review-emails/ --copy copy/ --links manual-links.csv \
+  --as-of 2026-12-01 --label "Compliance tracker 2025-2026" --out history.json \
+  --issues data-issues.csv
+```
+
+It prints how many rows it used and how many open rows it left out, and lists the data problems
+it found (unrecognized statuses, dates it couldn't read, emails with no tracker ID), all of them
+in the `--issues` CSV. A compliance lead then imports
+the file under *Past decisions → Import history*. The file is past decisions as recorded:
+statuses, dates, ad text, reasons and emails, with no rule checks or audit findings in it.
 
 Deployment: pushing to `main` runs typecheck, tests and the build, then publishes `dist/` to
 GitHub Pages (enable Pages with "GitHub Actions" as the source in the repository settings).
@@ -287,8 +316,10 @@ GitHub Pages (enable Pages with "GitHub Actions" as the source in the repository
 | `src/review/metrics.ts` | Dashboard metrics, rule performance, missed-by-automation, team norms |
 | `src/review/pipeline.ts` | Stages and the moves between them, replayed from the audit log; weekly stage snapshots |
 | `src/review/probability.ts` | The probability model: Markov chain by stage or by stage and round, Dirichlet posterior, outcome chances, time to a decision, and its checks |
+| `src/review/history.ts` | Past decisions: records from the audit importer, the Excel-era baseline, file checks and search |
+| `src/import/history.ts`, `scripts/import-history.ts` | `npm run history`: builds a history file from trackers, emails, copy and manual links |
 | `src/review/export.ts` | Tracker CSV (audit-compatible) and evidence packs |
 | `src/review/demo/` | Synthetic copy composer and the deterministic simulation behind the demo data |
-| `web/` | React app (Vite). `store.ts` runs workflow actions on the state and keeps tabs in step; `pages/` has one file per screen |
-| `test/review/` | Workflow guards, pre-check and copy composer, seed invariants, rate change, export round trip, pipeline replay, probability model |
+| `web/` | React app (Vite). `store.ts` runs workflow actions on the state and keeps tabs in step; `historyStore.ts` keeps imported past decisions; `pages/` has one file per screen |
+| `test/review/` | Workflow guards, pre-check and copy composer, seed invariants, rate change, export round trip, pipeline replay, probability model, history import and search |
 | `src/cli.ts`, `src/import/`, `src/model/`, `src/analysis/`, `src/report/` | The historical audit: [docs/AUDIT.md](docs/AUDIT.md) |

@@ -17,6 +17,7 @@ import { Avatar, Crumbs, Due, ErrorText, KIND_LABEL, KIND_TONE, Lozenge, MarkedC
 import { ItemPath } from '../components/Pipeline';
 import { Icon } from '../components/icons';
 import { AutoChecks } from './Submit';
+import { PastDecisionsLink } from './History';
 
 type Run = (fn: Parameters<typeof act>[0]) => boolean;
 
@@ -173,7 +174,7 @@ export function ItemPage({ id }: { id: string }) {
           {compliance && it.status === 'pending_second_approval' && <SecondApprovalPanel it={it} />}
           {it.status === 'escalated' && <EscalationPanel it={it} />}
           {requesterSide && <RequesterPanel it={it} />}
-          {v && !reviewing && (compliance || !requesterSide) && <FindingsReadOnly v={v} onFocus={setFocus} />}
+          {v && !reviewing && (compliance || !requesterSide) && <FindingsReadOnly v={v} onFocus={setFocus} product={it.product} />}
         </aside>
       </div>
     </div>
@@ -298,6 +299,7 @@ function FindingReview({ it, v, f, run, onFocus }: { it: Submission; v: Version;
       {f.citation && <div className="small faint">{f.citation}</div>}
       {resp && <div className="reply"><b>Requester's explanation:</b> {resp.note}</div>}
       {norm && norm.n >= 5 && <div className="muted">Team history: accepted as written in {norm.accepted} of {norm.n} similar items ({Math.round((norm.rate ?? 0) * 100)}%).</div>}
+      <PastDecisionsLink f={f} product={it.product} />
       {d ? (
         <div className="acts">
           <span className={d.status === 'confirmed' ? 'bad' : 'good'}>{d.status === 'confirmed' ? 'Confirmed: must change' : `Dismissed: ${DISMISS_REASONS[d.reason!]}`}</span>
@@ -471,7 +473,7 @@ function SpotCheckPanel({ it }: { it: Submission }) {
   );
 }
 
-function FindingsReadOnly({ v, onFocus }: { v: Version; onFocus: (k?: string) => void }) {
+function FindingsReadOnly({ v, onFocus, product }: { v: Version; onFocus: (k?: string) => void; product: Submission['product'] }) {
   const { s } = useStore();
   const c = ctx();
   if (!v.precheck.findings.length && !v.review.added.length) return <Panel title="Findings"><p className="muted">No findings on version {v.n}</p></Panel>;
@@ -485,6 +487,7 @@ function FindingsReadOnly({ v, onFocus }: { v: Version; onFocus: (k?: string) =>
               <FindingHead f={f} />
               {f.evidence.slice(0, 1).map((e, i) => <Quote key={i} text={e.quote} />)}
               {v.responses[f.key] && <div className="reply"><b>Requester's explanation:</b> {v.responses[f.key].note}</div>}
+              <PastDecisionsLink f={f} product={product} />
               {d && <div><span className={d.status === 'confirmed' ? 'bad' : 'good'}>{d.status === 'confirmed' ? 'Change requested' : `Accepted: ${DISMISS_REASONS[d.reason!]}`}</span> <span className="faint">{wf.userById(s, d.by).name}</span>{d.note && <div>Note: {d.note}</div>}</div>}
             </div>
           );

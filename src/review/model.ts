@@ -279,8 +279,23 @@ export interface ReviewState {
   notifications: Notification[];
   settings: Settings;
   counters: { item: number; event: number; notification: number; comment: number; added: number };
-  /** Excel-era baseline computed from the imported historical tracker (see scripts/bundle-reference.ts). */
+  /** Excel-era baseline, computed from the imported history (src/review/history.ts: historyBaseline). */
   baseline?: Baseline;
+  /** What history was imported (the records themselves are stored apart: they are large and read-only). */
+  history?: HistoryMeta;
+}
+
+export interface HistoryMeta {
+  label: string;
+  synthetic: boolean;
+  importedAt: string;
+  importedBy: string;
+  generatedAt: string;
+  asOf: string;
+  records: number;
+  from?: string;
+  to?: string;
+  sources: { path: string; sha256: string }[];
 }
 
 export interface Baseline {

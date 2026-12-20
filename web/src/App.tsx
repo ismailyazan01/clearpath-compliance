@@ -3,7 +3,7 @@ import type { User } from '../../src/review/model.js';
 import { markNotificationsRead, visibleItems } from '../../src/review/workflow.js';
 import { laneOf } from '../../src/review/routing.js';
 import { act, resetDemo, storageWarning, switchUser, useStore } from './store';
-import { go, home, href, useRoute } from './router';
+import { go, home, href, useHashKey, useRoute } from './router';
 import { ago } from './lib/format';
 import { PageHead, Panel } from './components/ui';
 import { Icon } from './components/icons';
@@ -21,6 +21,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Rules } from './pages/Rules';
 import { Audit } from './pages/Audit';
 import { PersonPicker } from './components/PersonPicker';
+import { HistoryPage } from './pages/History';
 
 interface NavItem { path: string; label: string; icon: ReactNode; count?: number; sub?: boolean }
 interface NavGroup { label: string; items: NavItem[] }
@@ -32,6 +33,7 @@ function navFor(me: User, counts: { queue: number; mine: number; action: number;
   const live: NavItem = { path: '/live', label: 'Live registry', icon: <Icon.Pulse /> };
   const rules: NavItem = { path: '/rules', label: 'Rules', icon: <Icon.Book /> };
   const audit: NavItem = { path: '/audit', label: 'Audit log', icon: <Icon.Shield /> };
+  const history: NavItem = { path: '/history', label: 'Past decisions', icon: <Icon.Book /> };
   switch (me.role) {
     case 'requester': case 'affiliate_manager': case 'partner': {
       const create: NavItem[] = [{ path: '/new', label: 'New submission', icon: <Icon.Plus /> }];
@@ -42,21 +44,22 @@ function navFor(me: User, counts: { queue: number; mine: number; action: number;
       ];
     }
     case 'reviewer':
-      return [{ label: 'Review', items: [{ path: '/queue', label: 'Queue', icon: <Icon.Board />, count: counts.mine }, pipeline, model, all] }, { label: 'Registry', items: [live, rules] }];
+      return [{ label: 'Review', items: [{ path: '/queue', label: 'Queue', icon: <Icon.Board />, count: counts.mine }, pipeline, model, all] }, { label: 'Registry', items: [live, history, rules] }];
     case 'lead':
       return [
         { label: 'Review', items: [{ path: '/queue', label: 'Queue', icon: <Icon.Board />, count: counts.queue }, pipeline, model, all] },
         { label: 'Oversight', items: [{ path: '/dashboard', label: 'Dashboard', icon: <Icon.Chart /> }, audit] },
-        { label: 'Registry', items: [live, rules] },
+        { label: 'Registry', items: [live, history, rules] },
       ];
     case 'legal':
-      return [{ label: 'Review', items: [{ path: '/queue', label: 'Escalations', icon: <Icon.Board />, count: counts.escalations }, pipeline, model, all] }, { label: 'Oversight', items: [audit] }];
+      return [{ label: 'Review', items: [{ path: '/queue', label: 'Escalations', icon: <Icon.Board />, count: counts.escalations }, pipeline, model, all, history] }, { label: 'Oversight', items: [audit] }];
   }
 }
 
 export function App() {
   const { s, me } = useStore();
   const route = useRoute();
+  const hashKey = useHashKey();
   const page = route[0] ?? '';
   const [menu, setMenu] = useState(false);
   // The sidebar sticks below the header; the header grows when the demo line wraps.
@@ -104,6 +107,7 @@ export function App() {
     case 'dashboard': body = <Dashboard />; break;
     case 'rules': body = <Rules />; break;
     case 'audit': body = <Audit />; break;
+    case 'history': body = <HistoryPage key={hashKey} id={route[1]} />; break;
     case 'notifications': body = <Notifications />; break;
     default: body = <p className="empty">Page not found. <a href={href(home(me))}>Go to your start page</a></p>;
   }

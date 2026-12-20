@@ -40,13 +40,17 @@ Measure the same slice from the Excel tracker, over the last 3-6 months, with th
 definitions as the dashboard (section 3):
 
 - **Time to decision:** business days from "Date In" to the decision date. Use only rows with a
-  real decision date, as `scripts/bundle-reference.ts` does for the demo's baseline.
+  real decision date, as the history import does for the demo's baseline.
 - **Rounds:** the tracker's round column.
 - **First-round approval:** approved items decided in round 1, out of all decided items.
 - **Reviewer throughput:** decisions per reviewer per week.
 
-The tracker is messy, so record how many rows were usable. Use the audit's importer for
-normalization only (statuses, products, dates). These are operational figures. The audit's
+The tracker is messy, so record how many rows were usable. `npm run history` (see the README)
+runs the audit's importer for normalization only (statuses, products, dates) and prints the
+usable and left-out rows and every data problem. Importing its file under *Past decisions* puts
+the first three figures on the dashboard as the Excel-era baseline, and gives reviewers the
+searchable past decisions from day one. The file also has each row's reviewer and decision date,
+which give reviewer throughput. These are operational figures. The audit's
 findings about past decisions are privileged and are not part of the baseline (section 5).
 
 If the tracker can't support a figure, for example because rounds weren't recorded, run the tool
