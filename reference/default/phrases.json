@@ -1,0 +1,33 @@
+{
+  "negationTokens": ["not", "no", "never", "isn't", "isnt", "doesn't", "doesnt", "don't", "dont", "can't", "cant", "cannot", "without", "nor"],
+  "negationWindowTokens": 5,
+  "negatedAfterPattern": "^(?: is| are)? not (?:guaranteed|assured|promised)\\b|^ (?:isn't|aren't) (?:guaranteed|assured|promised)\\b",
+  "approvalPattern": "\\b(?:pre-?\\s?approved|pre-?\\s?approval|approved|approval|approve|approves)\\b",
+  "banned": [
+    { "id": "guarantee", "pattern": "\\bguarantee(?:d|s)?\\b", "negatable": true },
+    { "id": "risk_free", "pattern": "\\brisk[- ]?free\\b", "negatable": false },
+    { "id": "no_credit_check", "pattern": "\\bno credit check\\b", "negatable": false },
+    { "id": "everyone_qualifies", "pattern": "\\beveryone (?:qualifies|is approved|gets approved)\\b", "negatable": false },
+    { "id": "bad_credit_ok", "pattern": "\\bbad credit (?:ok|okay|welcome|no problem)\\b", "negatable": false }
+  ],
+  "rateContextPattern": "\\b(?:rate|rates|apr|aprs|interest|as low as|intro|introductory|promotional|fixed|variable)\\b",
+  "nonRateContextPattern": "\\b(?:cash back|back|rewards|off|savings|of customers)\\b",
+  "rateContextWindow": 30,
+  "aprPattern": "\\b(?:apr|aprs|annual percentage rates?)\\b",
+  "introPattern": "\\b(?:intro|introductory|promotional|promo)\\b",
+  "promoPeriodPattern": "\\bfor (?:the first )?(\\d{1,2}) (?:months|billing cycles)\\b|\\b(\\d{1,2})[- ]month (?:intro|introductory|promotional)",
+  "gotoPattern": "\\b(?:then|thereafter|after that|after the (?:intro|introductory|promotional) period)\\b[^.!?]{0,80}?(\\d{1,2}(?:\\.\\d{1,2})?)\\s?%",
+  "paymentPattern": "\\$\\s?\\d[\\d,]*(?:\\.\\d{2})?\\s?(?:/|per |a |each )\\s?(?:mo|month)\\b",
+  "termPattern": "\\b\\d{1,3}(?:\\s?-\\s?\\d{1,3})?[\\s-]?(?:months?|mos?|years?|yrs?)\\b|\\b\\d{1,3} monthly payments\\b",
+  "exampleMarkerPattern": "\\b(?:representative example|for example|example|e\\.g\\.)",
+  "exampleWindow": 250,
+  "nmlsPattern": "\\bnmls\\s?(?:id|#|no\\.?|number)?\\s?:?\\s?#?\\s?(\\d{3,10})\\b",
+  "annualFeePatterns": {
+    "none": "\\bno annual fee\\b|\\b\\$0 annual fee\\b",
+    "amount": "\\$\\s?(\\d+)(?:\\.00)? annual fee\\b|\\bannual fee (?:of|is) \\$\\s?(\\d+)"
+  },
+  "creditImpactPattern": "\\b(?:won't|will not|doesn't|does not|no|without)\\s(?:\\w+\\s)?(?:affect|affects|affecting|impact|impacts|impacting|hurt|hurts|hurting|harm|harms|ding|dings|lower|lowers)\\s(?:your\\s)?credit(?:\\sscore)?\\b|\\bno impact (?:to|on) (?:your )?credit(?: score)?\\b",
+  "smsOptOutPattern": "\\b(?:reply|text) stop\\b|\\bstop to (?:opt[- ]?out|unsubscribe|end|cancel|quit)\\b",
+  "unsubscribePattern": "\\bunsubscribe\\b|\\bopt[- ]out\\b",
+  "affiliateDisclosurePattern": "\\badvertis(?:ing|er) disclosure\\b|\\bwe (?:may )?(?:receive|earn) (?:compensation|a commission)\\b|\\bcompensated by\\b|\\bpaid partnership\\b|\\bsponsored\\b"
+}

@@ -1,0 +1,16 @@
+[
+  { "id": "H-IMPRESSION", "title": "Net impression is not misleading (claims, imagery, emphasis, what is implied)",
+    "appliesTo": {}, "citation": "UDAAP; FTC Act Section 5" },
+  { "id": "H-CONSPICUOUS", "title": "Disclosures are clear and conspicuous: size, contrast, placement next to the claim they qualify",
+    "appliesTo": {}, "citation": "Reg Z 1026.16/1026.24 'clear and conspicuous'; FTC .com Disclosures" },
+  { "id": "H-FAIR-LENDING", "title": "Imagery, targeting and audience are consistent with fair lending (no steering or exclusion)",
+    "appliesTo": {}, "citation": "ECOA / Reg B; Fair Housing Act" },
+  { "id": "H-LANDING", "title": "Landing page terms and claims match the ad",
+    "appliesTo": { "channels": ["paid_search", "paid_social", "display", "affiliate", "email", "influencer", "push"] }, "citation": "UDAAP" },
+  { "id": "H-CREATIVE", "title": "Attached creative matches the checked text (no extra text in the image or video)",
+    "appliesTo": { "channels": ["paid_social", "display", "direct_mail", "tv_radio", "influencer", "affiliate", "web"] }, "citation": "Internal policy: approval attaches to the file" },
+  { "id": "H-PLATFORM", "title": "Platform rules met (character limits, where disclosures can appear)",
+    "appliesTo": { "channels": ["paid_search", "paid_social"] }, "citation": "Platform advertising policies" },
+  { "id": "H-PARTNER", "title": "Partner agreement respected (approved claims only, no changed rates or terms)",
+    "appliesTo": { "channels": ["affiliate"] }, "citation": "Affiliate agreement; FTC Endorsement Guides" }
+]

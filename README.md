@@ -1,1 +1,276 @@
-# clearpath-compliance
+# ClearPath compliance
+
+ClearPath Financial is a fictional national consumer lender. It markets personal loans, credit
+cards and mortgage prequalification online, through its own channels and through affiliate
+partners. Its compliance marketing team reviews that marketing in an Excel tracker and email
+threads, and that process is holding back growth.
+
+This repository has two parts:
+
+1. **ClearPath Review** (`web/`, `src/review/`): the product. A review workspace that replaces
+   the tracker and the inbox, built to raise the team's throughput. This README covers it.
+2. **Historical consistency audit** (`src/cli.ts` and friends): a counsel-directed command-line
+   audit of past Excel-era decisions, run before anything is automated. See
+   [docs/AUDIT.md](docs/AUDIT.md).
+
+Both use the same deterministic rules engine and the same rules-as-data files in
+`reference/default/`.
+
+> **Live demo:** the GitHub Pages site for this repository (built and deployed by
+> `.github/workflows/deploy.yml`). It runs entirely in the browser on synthetic data. Pick a
+> person on the start page and click through.
+
+---
+
+## Contents
+
+- [What it does](#what-it-does)
+- [How it raises throughput](#how-it-raises-throughput)
+- [A five-minute tour](#a-five-minute-tour)
+- [Design principles](#design-principles)
+- [The review policy, as enforced](#the-review-policy-as-enforced)
+- [Assumptions](#assumptions)
+- [Demo vs production](#demo-vs-production)
+- [Limitations](#limitations)
+- [Running it](#running-it)
+- [Code layout](#code-layout)
+
+---
+
+## What it does
+
+| Today (Excel and email) | ClearPath Review |
+|---|---|
+| A submission email missing the product, platform, landing page or launch date | **Structured intake.** Required fields depend on the channel, and the item can't be submitted without them. |
+| The reviewer finds the missing APR range, again | **Pre-check as you type.** Requesters see blocking findings with the exact quote, the rule and citation, how to fix it, and approved wording they can insert with one click. |
+| Every round reread from the top | **Version diff.** A word-level diff shows what changed. Dismissed findings carry over only where the quoted text is unchanged. |
+| Priority goes to whoever pushes hardest | **Lanes and SLAs.** Each item goes to a lane by risk and is auto-assigned by product skill and current load. The queue is ordered by SLA due date, and requesters are warned when a launch date is at risk. |
+| Feedback scattered across threads | **One conversation per item.** It holds the conversation, internal notes, structured findings and the full history. |
+| "Where is my ad?" | **Live status for every requester and partner:** who has it and when the decision is due. |
+| Legal escalations disappear | **Tracked escalations.** Each escalation has a question, a due date and a recorded answer, and approval is blocked until legal answers. |
+| Conditions buried in email | **Decision records.** Conditions, expiry, approver, second approver, rules version and content hash are stored on the approval. |
+| A rate change takes two days of "is this still running?" | **Rate-change impact.** Before new terms are published, the tool lists every approved item and template whose text will no longer match. Their requesters are told to update before the effective date. |
+| An audit takes a week in Outlook | **One-click evidence pack** per item, plus a tracker export in the old spreadsheet's columns. |
+| Affiliate volume with the least structure | **Partner portal and templates.** Partners see only their own items. The long tail uses approved templates: an exact match is approved instantly and 10% are spot-checked. |
+| No data on what slows the team down | **Dashboard.** Throughput, time to decision, rounds, first-round approval, SLA, backlog, workload, partner quality, and how often each rule is dismissed. |
+
+---
+
+## How it raises throughput
+
+Reviewer time per approved item is roughly **minutes per review × rounds + overhead**. The
+product works on all three:
+
+- **Overhead around the review.** Structured intake, auto-assignment, an SLA-ordered queue,
+  in-item conversation and visible status replace chasing details, triage by inbox, tracker
+  upkeep and "where is it?" emails.
+- **Minutes per review.** Findings arrive pre-filled with quoted evidence and citations. Lanes
+  match effort to risk. Diffs and carried-over dismissals mean later rounds only cover what
+  changed.
+- **Rounds.** Requesters fix routine problems before compliance sees the item. Approved wording
+  is one click away. Templates remove review entirely for exact copies of approved content.
+
+The dashboard measures each lever:
+
+- issues fixed before submitting, compared with blocking findings that still reached compliance;
+- rounds per item and first-round approval rate;
+- median business days to decision and rounds decided within SLA;
+- backlog by age and reviewer workload;
+- rule dismissal rates (below).
+
+**The demo's numbers are simulated.** About nine weeks of synthetic requesters and reviewers
+are run through the real workflow. They show what is measured, not results. The "Excel era"
+figures are computed from the audit's synthetic historical tracker and come out about the same
+as the simulated in-tool figures. That is a property of the two synthetic datasets, not a
+finding. The dashboard says so on screen.
+
+---
+
+## A five-minute tour
+
+The start page lets you act as any of the demo people. "Acting as" in the header switches at any
+time.
+
+1. **Jessica Ortiz (paid social marketer).** Open *New submission* and choose personal loan,
+   prequalification, paid social. The pre-check lists the missing details as you go. Paste:
+
+   > Rates as low as 8.99% APR. You're pre-approved!
+
+   The pre-check finds:
+   - no full APR range (PL-01);
+   - approval language on a prequalification offer (PQ-01);
+   - the missing "not an offer of credit" disclosure (PQ-03).
+
+   Use *Insert approved text*, delete the two bad lines, and *Submit for review* unlocks. Under
+   *My items* she has an item waiting for her fixes: revise it and see the diff.
+2. **Priya Shah (reviewer).** Open the *Queue*. Lanes, due dates and finding counts are visible
+   up front.
+   - Open a **Needs attention** item. The requester explained a blocking finding: "10 years" in
+     "Trusted by borrowers for 10 years" tripped the trigger-terms rule, a real false positive of
+     the pattern. Dismiss it with a reason and a note, tick the human checklist, and approve. It
+     waits for a lead's second approval.
+   - Open **Rate check reminder email #4** for a v2 diff, with the earlier dismissal carried over.
+3. **Maria Chen (compliance lead).**
+   - Co-sign the approval.
+   - Open the *Dashboard*. *Rule performance* flags PL-02 as "review this rule" because reviewers
+     dismiss it most of the time. *Missed by automation* shows a phrasing the rules don't catch
+     ("Your loan is a sure thing"), which reviewers had to add by hand.
+   - Under *Rules → Rate sheets*, preview a personal-loan rate change: about a hundred approved
+     items and one template quote the old range. Publish it, then open the *Live registry*.
+4. **Alex Rivera (legal).** Answer the open escalation.
+5. **Chris Lane (template-only partner).** Use an approved template: it is approved immediately.
+   Back as a reviewer, a template approval waits in the spot-check lane.
+
+*Reset demo data* in the top strip regenerates the simulated history.
+
+---
+
+## Design principles
+
+These follow the constraints set before building.
+
+- **Deterministic checks; no AI in the decision path.**
+  - Every finding comes from a rule in the versioned checklist and quotes the exact text it
+    matched. The same input always gives the same result.
+  - Every pre-check and approval records the rules version and its hash.
+- **No data leaves.**
+  - No cloud model, and no model at all in the review product.
+  - In the demo everything runs in the browser. In production it runs inside ClearPath's own
+    infrastructure.
+- **Nothing approves an item but a person.**
+  - The pre-check can only add findings. A clean pre-check means "no automated findings", never
+    "compliant", and the item still gets a full human review (the fast lane).
+  - The one exception is an exact match to a template that a named person approved, re-checked
+    under today's rules. A random 10% are spot-checked, and templates go out of date when rates
+    change.
+- **Missing information never passes.** A rule that can't be evaluated becomes "needs a person".
+- **Blocking vs advisory, measured, to avoid alert fatigue.**
+  - Only hard checklist rules block.
+  - Judgment calls (superlatives, urgency, "debt-free", testimonials and similar) are advisory.
+    They are capped on screen, and each one shows how the team decided similar wording before.
+  - Every dismissal takes a reason code. The dashboard tracks each rule's dismissal rate, with a
+    confidence interval, and flags rules that need narrowing. That is how false positives get
+    fixed instead of tolerated.
+- **Every reviewer action is a label.**
+  - Confirmations, dismissals with reasons, and findings reviewers add by hand build the dataset
+    the Excel process never had.
+  - Added findings feed a suggested-rules list. The tool only proposes: changing a rule is a
+    lead's decision, made in the reviewed rules files and back-tested before it goes live (the
+    historical audit can replay past decisions against a changed rule).
+
+---
+
+## The review policy, as enforced
+
+The policy lives in `src/review/workflow.ts` and is covered by tests.
+
+- **Submitting** requires complete intake. Every blocking finding must be fixed or explained in
+  at least 10 characters.
+- **Approving** is impossible while any of these is true:
+  - a blocking or needs-a-person finding is undecided, or a blocking finding is confirmed;
+  - the reviewer has added a finding;
+  - a human checklist item is unticked;
+  - an escalation is open, or legal did not clear the current version.
+- **Dismissing a blocking finding** requires a reason and a note. The approval then needs a
+  second approver: a lead other than the first approver. This is the pattern the historical
+  audit flags: approvals despite a hard-rule failure.
+- **An approval attaches to a version.** It records the version's content hash (text plus file
+  fingerprints), the rules version and an expiry (6 months by default). Conditions are stored on
+  the record.
+- **Templates.** Template copy can't be edited. Fields can't carry rates, amounts or line
+  breaks. Out-of-date templates can't be used.
+- **Who sees what.** Partners see only their own items. Affiliate managers see their partners'
+  items. Internal notes are hidden from requesters. Only legal answers escalations, and only
+  leads publish rate changes or change settings.
+
+---
+
+## Assumptions
+
+- **The rules are illustrative.** The checklist, rate sheets and disclosures are written for a
+  fictional company from the general shape of the regulations: Reg Z, UDAAP, the Fair Housing
+  Act, TCPA, CAN-SPAM and the FTC Endorsement Guides. They are not legal advice. Compliance would
+  replace them with ClearPath's own.
+- **Team and volume.** Three reviewers and two leads; about 4-8 submissions a day in the demo.
+  The design assumes hundreds to a few thousand items a month in production.
+- **SLA and expiry.** 3 business days per review round (holidays not modeled); approvals valid
+  for 6 months. Both are configurable.
+- **Affiliate tiers.**
+  - Tier 1 submits directly.
+  - Tier 2 submits through its affiliate manager.
+  - Tier 3 may only publish exact copies of approved templates.
+- **Text first.** The checked text is the ad text the requester enters: everything the consumer
+  sees or hears. Creative files are attached and fingerprinted, and a human checklist item
+  confirms the file matches the text.
+- **Prequalification.** Mortgage marketing is prequalification only. Personal loans and cards
+  can be either a product offer or prequalification.
+
+## Demo vs production
+
+| | Demo (this repository) | Production |
+|---|---|---|
+| Hosting | One static HTML file (GitHub Pages) | Inside ClearPath's network |
+| Data | Synthetic, in the browser's local storage | Database (e.g. Postgres) with an append-only audit table and retention |
+| Identity | "Acting as" picker | SSO with roles. Partners get scoped portal accounts. |
+| Checks | Run in the browser | The same `src/review` code also runs server-side at submit, so a modified client can't bypass a rule |
+| Files | Fingerprinted in the browser; content not kept | Stored by content hash in object storage |
+| Text from images, PDFs, video | Requester enters the text | Deterministic extraction: PDF text layer, design-file text layers, OCR with confidence scores, compared with the entered text. No LLM in the extraction path. |
+| Notifications | In-app | Plus email or chat, and reminders for expiries and SLAs |
+| Rules editing | Rate sheets and settings in the UI; other rules as reviewed JSON | The same, with lead approval and a back-test before a rule change goes live |
+
+## Limitations
+
+- **Pattern-based checks miss rephrasings.** The demo shows this deliberately: "Your loan is a
+  sure thing" passes every rule, and only a reviewer catches it. The missed-by-automation list
+  exists to close those gaps over time. The checks also raise false positives, like "10 years"
+  as a loan term. The dismissal-rate panel exists to find and fix them.
+- **Not checked automatically:** layout, font size and placement, imagery, landing-page
+  consistency and fair-lending targeting. They are human checklist items.
+- **Updates go back into review.** An update to an approved item takes it back into review. The
+  earlier approval stays in its decision record, but the item leaves the live registry until the
+  update is decided.
+- **The demo has no authentication.** It stores data per browser, up to about 1.5 MB of local
+  storage.
+- **Dependency advisories.** `npm audit` reports advisories in `exceljs`'s dependencies. That
+  library is used only by the audit CLI, not by the web app. See [docs/AUDIT.md](docs/AUDIT.md).
+
+---
+
+## Running it
+
+Requires Node 20 or later.
+
+```bash
+npm install
+npm run dev          # review app at http://localhost:5173
+npm run build        # dist/index.html: one self-contained file (~450 KB)
+npm test             # 75 tests: review workflow, pre-check, seed, exports, and the audit pipeline
+npm run typecheck    # strict TypeScript for the engine, the audit and the web app
+npm run test:ui      # browser smoke test of dist/ (needs Playwright with Chromium)
+```
+
+`npm run build` first runs `scripts/bundle-reference.ts`, which validates the reference data and
+bundles it for the browser. The tracker export (*Audit log → Export tracker*) uses the Excel
+tracker's columns, and a test checks that the historical audit's importer reads it back
+correctly.
+
+Deployment: pushing to `main` runs typecheck, tests and the build, then publishes `dist/` to
+GitHub Pages (enable Pages with "GitHub Actions" as the source in the repository settings).
+
+## Code layout
+
+| Path | |
+|---|---|
+| `reference/default/` | Rules as data, shared by both parts: checklist criteria, rate sheets, disclosures, phrases, judgment features, reasons, human checklist |
+| `src/extract/`, `src/checks/` | Deterministic engine: claim extraction with verbatim spans; hard criteria evaluated with the rules in effect on a date |
+| `src/review/model.ts` | Records: submissions, versions, findings, dispositions, decisions, escalations, templates, events |
+| `src/review/precheck.ts` | Turns engine results into blocking / advisory / needs-a-person findings with fixes and insertable wording; intake rules; human checklist |
+| `src/review/workflow.ts` | Every action, with its guards, audit events and notifications |
+| `src/review/routing.ts` | Lanes, auto-assignment, queue order, launch risk |
+| `src/review/impact.ts`, `rules.ts` | Rate-change impact; rules with published rate changes; templates |
+| `src/review/metrics.ts` | Dashboard metrics, rule performance, missed-by-automation, team norms |
+| `src/review/export.ts` | Tracker CSV (audit-compatible) and evidence packs |
+| `src/review/demo/` | Synthetic copy composer and the deterministic simulation behind the demo data |
+| `web/` | React app (Vite). `store.ts` runs workflow actions on the state; `pages/` has one file per screen |
+| `test/review/` | Workflow guards, pre-check and copy composer, seed invariants, rate change, export round trip |
+| `src/cli.ts`, `src/import/`, `src/model/`, `src/analysis/`, `src/report/` | The historical audit: [docs/AUDIT.md](docs/AUDIT.md) |

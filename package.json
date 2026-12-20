@@ -1,0 +1,43 @@
+{
+  "name": "clearpath-compliance",
+  "version": "1.0.0",
+  "description": "ClearPath Financial marketing compliance: review workspace (web app) and historical consistency audit (CLI)",
+  "scripts": {
+    "dev": "tsx scripts/bundle-reference.ts && vite",
+    "build": "tsx scripts/bundle-reference.ts && vite build",
+    "preview": "vite preview",
+    "audit": "tsx src/cli.ts audit",
+    "demo:generate": "tsx src/cli.ts generate-demo --out samples/demo",
+    "demo:audit": "tsx src/cli.ts audit --demo --tracker samples/demo/tracker.xlsx --emails samples/demo/emails --copy samples/demo/copy --links samples/demo/manual-links.csv --as-of 2026-12-01 --out audit-runs/demo",
+    "cli": "tsx src/cli.ts",
+    "typecheck": "tsx scripts/bundle-reference.ts && tsc -p . && tsc -p web",
+    "test": "vitest run",
+    "test:ui": "node scripts/ui-smoke.cjs"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "csv-parse": "^7.0.3",
+    "csv-stringify": "^6.9.0",
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.2",
+    "mailparser": "^3.15.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/mailparser": "^3.9.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  },
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}

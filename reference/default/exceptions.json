@@ -1,0 +1,19 @@
+{
+  "legal_signoff": [
+    "\\bper legal\\b",
+    "\\blegal (?:approved|signed off|sign-?off|cleared|ok'?d|okayed)\\b",
+    "\\b(?:approved|cleared) by legal\\b",
+    "\\blegal review complete\\b"
+  ],
+  "documented_exception": [
+    "\\bexception (?:approved|granted)\\b",
+    "\\bapproved as (?:an )?exception\\b",
+    "\\bpolicy exception\\b"
+  ],
+  "conditional": [
+    "\\bapproved w/ ?conditions\\b",
+    "\\bapproved with conditions\\b",
+    "\\bconditional approval\\b",
+    "\\bapproved for [a-z0-9 ]{2,20} only\\b"
+  ]
+}

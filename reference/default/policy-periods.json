@@ -1,0 +1,5 @@
+[
+  { "id": "P2024", "from": "2023-01-01", "to": "2025-01-01", "note": "Pre-2025 checklist" },
+  { "id": "P2025A", "from": "2025-01-01", "to": "2025-03-01", "note": "Prequalification disclosure required (PQ-03)" },
+  { "id": "P2025B", "from": "2025-03-01", "note": "Affiliate advertising disclosure required (AFF-01)" }
+]

@@ -1,0 +1,8 @@
+{
+  "name": "ClearPath Financial",
+  "nmlsId": "1234567",
+  "postalAddress": "ClearPath Financial, 100 Example Plaza, Suite 400, Austin, TX 78701",
+  "complianceMailboxes": ["marketing-compliance@clearpath.example"],
+  "complianceDomains": [],
+  "performsCreditCheck": true
+}

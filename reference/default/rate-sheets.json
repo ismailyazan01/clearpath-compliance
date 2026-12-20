@@ -1,0 +1,9 @@
+[
+  { "product": "personal_loan", "effectiveFrom": "2023-01-01", "effectiveTo": "2025-06-01", "aprMin": 7.99, "aprMax": 35.99 },
+  { "product": "personal_loan", "effectiveFrom": "2025-06-01", "effectiveTo": "2026-03-15", "aprMin": 8.49, "aprMax": 35.99 },
+  { "product": "personal_loan", "effectiveFrom": "2026-03-15", "aprMin": 8.99, "aprMax": 35.99 },
+
+  { "product": "credit_card", "effectiveFrom": "2023-01-01", "effectiveTo": "2025-09-01", "aprMin": 19.99, "aprMax": 29.99, "introApr": 0, "introMonths": 15, "annualFee": 39 },
+  { "product": "credit_card", "effectiveFrom": "2025-09-01", "effectiveTo": "2026-01-01", "aprMin": 20.49, "aprMax": 29.99, "introApr": 0, "introMonths": 15, "annualFee": 0 },
+  { "product": "credit_card", "effectiveFrom": "2026-01-01", "aprMin": 20.49, "aprMax": 29.99, "introApr": 0, "introMonths": 18, "annualFee": 0 }
+]

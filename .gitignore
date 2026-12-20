@@ -1,0 +1,8 @@
+node_modules/
+# Audit outputs are privileged and confidential. Never commit them.
+audit-runs/
+# Build outputs (the GitHub Pages workflow rebuilds them)
+dist/
+web/src/generated/
+*.log
+.DS_Store

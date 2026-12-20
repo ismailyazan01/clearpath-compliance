@@ -1,0 +1,18 @@
+[
+  { "id": "J-SPEED", "title": "Speed claim ('fast', 'in minutes', 'next business day')",
+    "pattern": "\\b(?:fast|faster|quick|quickly|in minutes|same[- ]day|next[- ](?:business )?day)\\b" },
+  { "id": "J-INSTANT", "title": "Instant / immediate claim",
+    "pattern": "\\b(?:instant|instantly|immediate|immediately)\\b" },
+  { "id": "J-URGENCY", "title": "Urgency ('limited time', 'act now')",
+    "pattern": "\\b(?:limited[- ]time|act now|today only|hurry|don't miss|ends soon|last chance)\\b" },
+  { "id": "J-SUPERLATIVE", "title": "Superlative / comparison ('lowest', 'best', '#1')",
+    "pattern": "(?:\\b(?:lowest|best|number one|unbeatable|better than)\\b|#1\\b)" },
+  { "id": "J-SAVINGS", "title": "Savings claim ('save up to $')",
+    "pattern": "\\bsave (?:up to |over |more than )?\\$|\\bsavings of\\b|\\bsave (?:up to )?\\d+%" },
+  { "id": "J-TESTIMONIAL", "title": "Testimonial or rating",
+    "pattern": "\"[^\"]{8,}\" ?- ?[a-z]+|\\bcustomer (?:review|story)\\b|\\b\\d(?:\\.\\d)? stars?\\b" },
+  { "id": "J-FREE", "title": "'Free' claim",
+    "pattern": "(?<!debt-|debt |risk-|risk |toll-|fee-|interest-)\\bfree\\b" },
+  { "id": "J-DEBT-FREE", "title": "Debt-relief outcome claim ('debt-free', 'get out of debt')",
+    "pattern": "\\b(?:debt-?free|get out of debt|eliminate (?:your )?debt|erase (?:your )?debt)\\b" }
+]

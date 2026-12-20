@@ -1,0 +1,15 @@
+[
+  { "id": "DISC-CREDIT-IMPACT", "version": "1", "category": "credit_impact",
+    "text": "Checking your rate won't affect your credit score.",
+    "effectiveFrom": "2023-01-01", "effectiveTo": "2026-01-01" },
+  { "id": "DISC-CREDIT-IMPACT", "version": "2", "category": "credit_impact",
+    "text": "Checking your rate uses a soft credit inquiry, which won't affect your credit score.",
+    "effectiveFrom": "2025-06-01" },
+  { "id": "DISC-PREQUAL-NOT-OFFER", "version": "1", "category": "prequal_not_offer",
+    "text": "Prequalification is not an approval or offer of credit.",
+    "effectiveFrom": "2023-01-01" },
+  { "id": "DISC-EHO", "version": "1", "category": "equal_housing",
+    "text": "Equal Housing Opportunity", "effectiveFrom": "2023-01-01" },
+  { "id": "DISC-EHO", "version": "1-lender", "category": "equal_housing",
+    "text": "Equal Housing Lender", "effectiveFrom": "2023-01-01" }
+]
