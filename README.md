@@ -16,9 +16,9 @@ This repository has two parts:
 Both use the same deterministic rules engine and the same rules-as-data files in
 `reference/default/`.
 
-> **Live demo:** the GitHub Pages site for this repository (built and deployed by
-> `.github/workflows/deploy.yml`). It runs entirely in the browser on synthetic data. Pick a
-> person on the start page and click through.
+> **Live demo: https://ismailyazan01.github.io/clearpath-compliance/**
+> (built and deployed by `.github/workflows/deploy.yml` on every push to `main`). It runs
+> entirely in the browser on synthetic data. Pick a person on the start page and click through.
 
 ---
 
